@@ -17,7 +17,7 @@ what the framework ships.
 |---|---|
 | `import logging` | `pw_foundation.log.get_logger(__name__)` |
 | `os.environ` / `os.getenv` | `pw_foundation.utils.env.resolve_str` / `resolve_int` / `resolve_bool` |
-| `from dotenv import load_dotenv` | `pw_foundation.config.AppConfig` — the entry point loads `.env` once |
+| `from dotenv import load_dotenv` | the framework's `AppConfig` (`pw_core.config.AppConfig` on a pw-core project, else `pw_foundation.config.AppConfig`) — the entry point loads `.env` once |
 | `raise Exception` / `RuntimeError` / `ValueError` at a boundary | `pw_foundation.exceptions` (`InvalidInputError`, `PreconditionError`, `NotFoundError`, …) |
 | `logger.exception(...)` | `pw_foundation.log.log_exception` |
 | `print()` for operational output | `pw_foundation.log`, or `pw_foundation.output.ConsoleReporter` at the CLI boundary |

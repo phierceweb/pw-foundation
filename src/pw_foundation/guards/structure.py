@@ -211,6 +211,11 @@ def run_cli(argv: list[str] | None = None) -> int:
             "to [tool.pw_guards])"
         )
         return 2
+    try:
+        all_rules(), layering_db_modules()  # pw-core's plugin, when installed, must load
+    except ConfigurationError as e:
+        print(f"pw-guards: {e}")
+        return 2
     if Path(args.config).is_file():
         try:
             cfg = load_guards_config(args.config)
@@ -226,11 +231,6 @@ def run_cli(argv: list[str] | None = None) -> int:
             else ""
         )
         print(f"pw-guards: config not found: {args.config}{hint}")
-        return 2
-    try:
-        all_rules(), layering_db_modules()  # pw-core's plugin, when installed, must load
-    except ConfigurationError as e:
-        print(f"pw-guards: {e}")
         return 2
     roots = args.root if args.root is not None else cfg.root
     roots = [roots] if isinstance(roots, str) else list(roots)

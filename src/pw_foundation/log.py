@@ -17,6 +17,9 @@ Usage::
 Environment (read by setup_logging when no explicit args):
     LOG_LEVEL   Console log level: DEBUG / INFO / WARNING / ERROR  (default INFO)
     LOG_FILE    Path for JSON-lines log file; empty = file logging off
+    LOG_TRACEBACK_LOCALS
+                Show each frame's local variables, secrets included, in console
+                tracebacks  (default off)
 """
 
 from __future__ import annotations
@@ -27,6 +30,8 @@ import os
 from pathlib import Path
 
 import structlog
+
+from pw_foundation.utils.env import resolve_bool
 
 _setup_done = False
 
@@ -57,6 +62,7 @@ def setup_logging(
     level: str | None = None,
     log_file: str | None = None,
     app_logger_name: str | None = None,
+    traceback_locals: bool | None = None,
 ) -> None:
     """Configure structlog + stdlib handlers.
 
@@ -74,6 +80,9 @@ def setup_logging(
             that adopts pw-foundation after the fact need not be called ``app`` and
             need not pass anything here. Pass a name (e.g. your package) to
             scope handlers to that one logger instead.
+        traceback_locals: Show each frame's local variables in console
+            tracebacks. Falls back to LOG_TRACEBACK_LOCALS env var, then off.
+            On, it prints whatever the frames hold, secrets included.
     """
     global _setup_done, _app_logger_name
     reconfiguring = bool(_installed_handlers)
@@ -107,11 +116,17 @@ def setup_logging(
     app_log.setLevel(logging.DEBUG)
 
     # Console handler with colored output
+    traceback_formatter = structlog.dev.RichTracebackFormatter(show_locals=False)
+    renderer = structlog.dev.ConsoleRenderer(
+        sort_keys=False, exception_formatter=traceback_formatter
+    )
+    if not renderer.colors:  # structlog does this only for its own default formatter
+        traceback_formatter.color_system = None
     ch = logging.StreamHandler()
     ch.setLevel(console_level)
     ch.setFormatter(
         structlog.stdlib.ProcessorFormatter(
-            processor=structlog.dev.ConsoleRenderer(sort_keys=False),
+            processor=renderer,
             foreign_pre_chain=_shared_processors,
         )
     )
@@ -145,6 +160,11 @@ def setup_logging(
         )
         app_log.addHandler(fh)
         _installed_handlers.append(fh)
+
+    # Last, so a malformed value's warning reaches the handlers installed above.
+    traceback_formatter.show_locals = resolve_bool(
+        traceback_locals, "LOG_TRACEBACK_LOCALS", default=False
+    )
 
 
 def _ensure_setup() -> None:

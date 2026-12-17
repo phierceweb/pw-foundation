@@ -324,6 +324,22 @@ class TestRunCli:
         )
         assert run_cli([]) == 1
 
+    def test_square_brackets_in_a_row_print_as_written(self, monkeypatch, capsys):
+        monkeypatch.setenv("COLUMNS", "200")
+        rows = [
+            CheckResult(
+                "router", "config", "PASS", "router.yaml: 2 agent(s) [default, summarizer]"
+            ),
+            CheckResult("env", "LOG_FILE", "PASS", "logs/[/]run.log"),
+            CheckResult("plugin[x]", "name", "PASS", "ok"),
+        ]
+        monkeypatch.setattr(doctor, "run_checks", lambda **kw: rows)
+        assert run_cli([]) == 0
+        out = capsys.readouterr().out
+        assert "[default, summarizer]" in out
+        assert "logs/[/]run.log" in out
+        assert "plugin[x].name" in out
+
     def test_warn_does_not_flip_exit(self, monkeypatch):
         monkeypatch.setattr(
             doctor, "run_checks", lambda **kw: [CheckResult("copy", "forced", "WARN", "meh")]

@@ -1,10 +1,14 @@
-# pw-foundation
+# <img src="https://raw.githubusercontent.com/phierceweb/pw-foundation/main/.github/images/icon.png" alt="" width="32" height="32" align="absmiddle"> pw-foundation
 
-[![PyPI](https://img.shields.io/pypi/v/pw-foundation)](https://pypi.org/project/pw-foundation/)
+[![PyPI](https://img.shields.io/pypi/v/pw-foundation)](https://pypi.org/project/pw-foundation/) · [Project page](https://phierceweb.com/projects/pw-foundation/)
 
 The dependency-light foundation for a Python project: structured logging, an exception hierarchy that keeps expected domain failures apart from real errors, configuration resolved from the environment, console output and parallel helpers, a `Service` base class, a set of pure utilities, and a structural build gate that fails CI when a file, a function or an import crosses the line the project drew. Five small dependencies (python-dotenv, pyyaml, structlog, nanoid, rich), no extras, no HTTP or database stack.
 
 pw-foundation is the foundation layer formerly shipped inside pf-core (through 0.26.0); it is published on its own so a project that needs none of the LLM, database or web machinery can pin this package alone. Projects that do need that machinery install [pw-core](https://github.com/phierceweb/pw-core), which depends on this.
+
+![Bars for four Python files against a soft limit of 300 lines and a hard limit of 500. report.py, at 520, is red, and below it pw-guards prints FAIL and exits 1.](https://raw.githubusercontent.com/phierceweb/pw-foundation/main/.github/images/file-over-the-limit.png)
+
+<sub>`pw-guards`, the build gate, on a small example package. One file is over the 500-line hard limit, so it exits 1 and the commit or CI run fails.</sub>
 
 ## Install
 
@@ -12,7 +16,7 @@ pw-foundation is the foundation layer formerly shipped inside pf-core (through 0
 pip install pw-foundation
 ```
 
-Pin it as `"pw-foundation~=1.0"` — two components. The 1.x line is additive-only (see [Versioning](#versioning)), so the wide pin is safe and picks up every 1.x release.
+Pin it as `"pw-foundation~=1.1"` — two components. The 1.x line is additive apart from changes the CHANGELOG marks **Not additive** (see [Versioning](#versioning)), and the wide pin picks up every later 1.x release.
 
 ## What you get
 
@@ -49,7 +53,7 @@ A misconfigured gate exits 2 with the reason rather than passing silently. Detai
 
 ## Used with pw-core
 
-[pw-core](https://github.com/phierceweb/pw-core) adds the LLM clients and output guards, run tracking, budgets, the eval harness, the SQLAlchemy database layer, background jobs and the FastAPI web layer on top of this package. A pw-core project pins both (`"pw-foundation~=1.0"` and `"pw-core[...]"`) because it imports `pw_foundation.*` directly; `pw-doctor` then reports both copies and warns when one is editable and the other is not.
+[pw-core](https://github.com/phierceweb/pw-core) adds the LLM clients and output guards, run tracking, budgets, the eval harness, the SQLAlchemy database layer, background jobs and the FastAPI web layer on top of this package. A pw-core project pins both (`"pw-foundation~=1.1"` and `"pw-core[...]"`) because it imports `pw_foundation.*` directly; `pw-doctor` then reports both copies and warns when one is editable and the other is not.
 
 ## Documentation
 
@@ -91,7 +95,7 @@ python -c "import pw_foundation, pathlib; print(pathlib.Path(pw_foundation.__fil
 
 ## Versioning
 
-Consumers pin `pw-foundation~=1.0`, so a 1.x release is additive only: new functions, new optional parameters whose defaults keep today's behavior, new guard checks that stay off until a project turns them on. A default-behavior change, a removal, a rename or a stricter gate default is a major release, preceded by a `DeprecationWarning` for at least one minor. Anything documented under `src/pw_foundation/docs/` is the surface that contract covers. History: [CHANGELOG](https://github.com/phierceweb/pw-foundation/blob/main/CHANGELOG.md).
+Consumers pin `pw-foundation~=1.1`, so a 1.x release is additive only: new functions, new optional parameters whose defaults keep today's behavior, new guard checks that stay off until a project turns them on. A default-behavior change, a removal, a rename or a stricter gate default is a major release, preceded by a `DeprecationWarning` for at least one minor; the CHANGELOG marks any exception **Not additive**. Anything documented under `src/pw_foundation/docs/` is the surface that contract covers. History: [CHANGELOG](https://github.com/phierceweb/pw-foundation/blob/main/CHANGELOG.md).
 
 ## Development
 

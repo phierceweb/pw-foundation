@@ -40,7 +40,7 @@ run_parallel(
 - `workers=1` runs sequentially (no thread pool overhead)
 - Every item is attempted regardless of sibling failures, at any `workers` width. Exceptions from `fn` are held until the batch ends, then raised: one failure re-raises unchanged, several raise an `ExceptionGroup` over all of them (catch with `except*`, or `except ExceptionGroup`)
 - Item labels are auto-extracted: tuples use the second element (or first if not an int), other types use `str(item)[:60]`
-- Each worker receives its own snapshot of the calling thread's `contextvars` (via `copy_context()` per task), so `ContextVar`s set in the parent — including the `Job()` context manager from `pw_core.jobs.runtime` — remain visible inside `fn`. Mutations inside one worker do not leak to siblings or the parent.
+- Each worker receives its own snapshot of the calling thread's `contextvars` (via `copy_context()` per task), so `ContextVar`s set in the parent — including pw-core's `Job()` context, on a pw-core project — remain visible inside `fn`. Mutations inside one worker do not leak to siblings or the parent.
 
 ## Example with progress callback
 
@@ -52,7 +52,7 @@ def update_job(done, total):
 run_parallel(
     items=items,
     fn=summarize_item,
-    workers=cfg.THREAD_MAX_WORKERS,
+    workers=4,
     label="Summarized",
     progress_callback=update_job,
 )

@@ -15,6 +15,7 @@ from pw_foundation.guards.framework import active_rules
 from pw_foundation.guards.framework_config import FrameworkConfig
 from pw_foundation.guards.framework_rules import RULES, FrameworkRule, all_rules, rule_names
 from pw_foundation.guards.layering import check_layering
+from pw_foundation.guards.structure import run_cli
 
 _NO_PLUGIN = "pw_core_not_installed.guards_rules"
 
@@ -89,7 +90,7 @@ def test_a_present_package_without_the_plugin_module_is_a_configuration_error(mo
 def test_a_plugin_rule_of_unknown_kind_is_refused(monkeypatch) -> None:
     bad = FrameworkRule(name="odd", kind="telepathy", use="x", why="y")
     _fake_plugin(monkeypatch, RULES=(bad,))
-    with pytest.raises(ConfigurationError, match="telepathy"):
+    with pytest.raises(ConfigurationError, match="RULES has a rule of unknown kind: .telepathy."):
         all_rules()
 
 
@@ -116,3 +117,65 @@ def test_layering_db_modules_come_from_the_plugin(monkeypatch, tmp_path: Path) -
     assert check_layering(tmp_path / "app") == []
     _fake_plugin(monkeypatch, RULES=(), DB_MODULES=("pw_core.db",))
     assert [v.imported for v in check_layering(tmp_path / "app")] == ["pw_core.db"]
+
+
+@pytest.mark.parametrize(
+    ("attrs", "named"),
+    [
+        ({"RULES": None}, "fake_guards_rules.RULES"),
+        ({"RULES": HTTP}, "fake_guards_rules.RULES"),
+        ({"RULES": (), "DB_MODULES": None}, "fake_guards_rules.DB_MODULES"),
+        ({"RULES": (), "DB_MODULES": "pw_core.db"}, "fake_guards_rules.DB_MODULES"),
+    ],
+)
+def test_a_plugin_value_of_the_wrong_shape_is_a_configuration_error(
+    monkeypatch, attrs, named
+) -> None:
+    _fake_plugin(monkeypatch, **attrs)
+    with pytest.raises(ConfigurationError, match=named.replace(".", r"\.")):
+        all_rules(), framework_rules.layering_db_modules()
+
+
+@pytest.mark.parametrize("name", ["print", "requests"])
+def test_a_plugin_rule_name_already_taken_is_refused(monkeypatch, name) -> None:
+    dup = FrameworkRule(name=name, kind="import", use="x", why="y")
+    _fake_plugin(monkeypatch, RULES=(HTTP, dup))
+    with pytest.raises(ConfigurationError, match=f"'{name}'"):
+        all_rules()
+
+
+def test_an_unknown_rule_names_the_plugin_when_it_is_not_installed(monkeypatch) -> None:
+    monkeypatch.setattr(framework_rules, "_PLUGIN_MODULE", _NO_PLUGIN)
+    with pytest.raises(ConfigurationError, match=f"{_NO_PLUGIN}.*not installed"):
+        FrameworkConfig(disable=("requests",))
+    _fake_plugin(monkeypatch, RULES=(HTTP,))
+    with pytest.raises(ConfigurationError) as e:
+        FrameworkConfig(disable=("nope",))
+    assert "not installed" not in str(e.value)
+
+
+@pytest.fixture
+def gated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / "src").mkdir()
+    (tmp_path / ".pw-guards.toml").write_text(
+        '[tool.pw_guards]\nroot = "src"\n[tool.pw_guards.framework]\ndisable = ["print"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_a_broken_plugin_exits_two_naming_the_plugin(gated, monkeypatch, capsys) -> None:
+    _fake_plugin(monkeypatch, RULES=None)
+    assert run_cli([]) == 2
+    out = capsys.readouterr().out
+    assert "fake_guards_rules.RULES" in out and "malformed config" not in out
+
+
+def test_a_plugin_that_cannot_load_is_not_called_a_malformed_config(
+    gated, monkeypatch, capsys
+) -> None:
+    _partial_parent(monkeypatch)
+    assert run_cli([]) == 2
+    out = capsys.readouterr().out
+    assert "fake_core.guards_rules" in out and "malformed config" not in out

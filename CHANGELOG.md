@@ -1,6 +1,23 @@
 # Changelog
 
-Notable changes to pw-foundation, newest first. Consumers pin `pw-foundation~=1.0`; every 1.x release is additive only (see CONTRIBUTING).
+Notable changes to pw-foundation, newest first. Consumers pin `pw-foundation~=1.0`; 1.x releases are
+additive (see CONTRIBUTING) except the entries marked **Not additive**.
+
+## v1.1.0 — 2026-12-19
+
+- **Not additive:** console tracebacks leave out each frame's local variables.
+  `setup_logging(traceback_locals=True)` or `LOG_TRACEBACK_LOCALS=1` shows them, secrets included.
+  The JSON-lines log file is unchanged.
+- **Not additive:** `pw-guards` checks pw-core's plugin before it reads `.pw-guards.toml`, and exits
+  2 naming the plugin when its `RULES` or `DB_MODULES` is not a tuple or list of rules or of module
+  names, or when it reuses a rule name.
+- `pw-guards`: an unknown rule on a project without pw-core says that pw-core's rules need pw-core
+  installed.
+- `pw-doctor`: the `leftovers` row names the starter rules `pw-setup` copied that no installed
+  package ships any more. Check names and details are not read as markup, so a `[/]` in one no
+  longer stops the report.
+- `pw-setup` pins a 0.x release to its patch (`~=0.27.3`).
+- The `framework-first` starter rule names pw-core's `AppConfig` on a pw-core project.
 
 ## v1.0.0 — 2026-10-18
 

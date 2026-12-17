@@ -17,6 +17,7 @@ Or configure via environment variables (no code needed):
 ```bash
 LOG_LEVEL=DEBUG
 LOG_FILE=logs/app.jsonl
+# LOG_TRACEBACK_LOCALS=1    # prints secrets too; see "Local variables in tracebacks"
 ```
 
 Every explicit `setup_logging()` call reconfigures — it replaces the handlers installed by a previous call, so `main()` can change the level even after a module triggered logging at import time. The implicit setup inside `get_logger()` runs only when nothing is configured yet; it never overrides an explicit configuration.
@@ -95,6 +96,18 @@ The event key format `{prefix}-{ClassName}` is designed for grep:
 grep MYAPP-SummarizeError logs/app.jsonl
 ```
 
+### Local variables in tracebacks
+
+Console tracebacks show frames, source lines and the exception chain, without the frames' local variables. To show the locals while debugging:
+
+```python
+setup_logging(traceback_locals=True)  # or LOG_TRACEBACK_LOCALS=1
+```
+
+**This prints whatever the frames hold, secrets included**: API keys, request headers, database URLs with passwords. Keep it off wherever console output is stored or shared.
+
+The argument wins over the env var. The env var takes `1` / `true` / `yes` / `on` and `0` / `false` / `no` / `off`; anything else logs an `env_var_malformed` warning and leaves locals off. The JSON-lines file never contains locals.
+
 ## Verbose helper
 
 For operations with a `--verbose` flag:
@@ -116,7 +129,7 @@ A module that imports a library noisy at `ERROR` for routine cases sets that lib
 
 ## Output formats
 
-**Console** (development): colored, human-readable via `structlog.dev.ConsoleRenderer`.
+**Console** (development): colored, human-readable via `structlog.dev.ConsoleRenderer`; tracebacks leave out [local variables](#local-variables-in-tracebacks) by default.
 
 **File** (production): JSON-lines via `structlog.processors.JSONRenderer`. Rotates at 10MB, keeps 5 backups.
 

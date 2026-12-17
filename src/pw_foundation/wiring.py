@@ -14,6 +14,7 @@ import argparse
 import importlib.metadata
 import importlib.util
 import os
+import re
 from pathlib import Path
 
 from pw_foundation._wiring_rules import install_rules
@@ -255,6 +256,9 @@ def _pin(dist: str) -> str:
     version = _installed_version(dist)
     if version is None:
         return f'"{dist}" (installed from a source tree — pin its release)'
+    zero = re.match(r"0\.(\d+)(?:\.(\d+))?", version)
+    if zero:  # a 0.x minor may break: ~=0.27.3 stays within 0.27
+        return f'"{dist}~=0.{zero[1]}.{zero[2] or 0}"'
     major, minor = version.split(".")[:2]
     return f'"{dist}~={major}.{minor}"'
 

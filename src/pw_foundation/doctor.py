@@ -5,7 +5,7 @@ current environment: which copy of pw-foundation — and of pw-core, when instal
 loaded, interpreter and venv, resolved env vars (redacted), consumer wiring.
 ``--release`` adds tag / version / CHANGELOG / tree checks. pw-core contributes
 its own checks (extras, router config, dependency versions, ``--db``) through
-:data:`PLUGIN_MODULE`.
+``pw_core.doctor``.
 
 Invariants: doctor never writes, never touches the network except pw-core's
 opt-in ``--db`` connect (``--release`` runs read-only local git commands), and
@@ -228,6 +228,7 @@ def run_cli(argv: list[str] | None = None) -> int:
 
     from rich.console import Console
     from rich.table import Table
+    from rich.text import Text
 
     results = run_checks(db=args.db, release=args.release)
     table = Table(title="pw-doctor", show_lines=False)
@@ -236,7 +237,9 @@ def run_cli(argv: list[str] | None = None) -> int:
     table.add_column("detail", overflow="fold")
     styles = {"PASS": "green", "WARN": "yellow", "FAIL": "red", "SKIP": "dim"}
     for r in results:
-        table.add_row(f"[{styles[r.status]}]{r.status}[/]", f"{r.group}.{r.name}", r.detail)
+        table.add_row(
+            f"[{styles[r.status]}]{r.status}[/]", Text(f"{r.group}.{r.name}"), Text(r.detail)
+        )
     console = Console()
     console.print(table)
 

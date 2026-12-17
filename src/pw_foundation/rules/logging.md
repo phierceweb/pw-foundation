@@ -25,5 +25,5 @@ user-facing messages.
 | WARNING | Expected domain failures (`FlowException`) — not bugs, but worth noting. |
 | ERROR | Actual errors (`AppError`) — external calls, data failures, unexpected states. |
 
-Setup, env vars (`LOG_LEVEL`, `LOG_FILE`), the `app_logger_name` option, and the console / JSON-lines
-output formats are documented in `docs/pw-foundation/logging.md`.
+Setup, env vars (`LOG_LEVEL`, `LOG_FILE`, `LOG_TRACEBACK_LOCALS`), the `app_logger_name` option, and
+the console / JSON-lines output formats are documented in `docs/pw-foundation/logging.md`.

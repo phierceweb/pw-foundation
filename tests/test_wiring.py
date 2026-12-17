@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -229,14 +230,15 @@ class TestScaffold:
         assert (proj / ".ai" / "plans" / ".gitkeep").is_file()
         assert (proj / ".claude" / "rules" / "framework-first.md").is_file()
 
-    def test_a_real_editor_rules_directory_is_refused_with_a_safe_message(self, tmp_path):
+    @pytest.mark.parametrize("editor", [".claude", ".cursor"])
+    def test_a_real_editor_rules_directory_is_refused_with_a_safe_message(self, tmp_path, editor):
         proj = _project(tmp_path)
-        (proj / ".claude" / "rules").mkdir(parents=True)
-        (proj / ".claude" / "rules" / "mine.md").write_text("mine\n")
+        (proj / editor / "rules").mkdir(parents=True)
+        (proj / editor / "rules" / "mine.md").write_text("mine\n")
         _, errors = ensure_wiring(proj)
-        [err] = [e for e in errors if ".claude/rules" in e]
+        [err] = [e for e in errors if f"{editor}/rules" in e]
         assert ".ai/rules" in err and "skills" in err and "move aside" not in err
-        assert (proj / ".claude" / "rules" / "mine.md").read_text() == "mine\n"
+        assert (proj / editor / "rules" / "mine.md").read_text() == "mine\n"
 
     def test_gitignore_gets_the_link_entries_once(self, tmp_path):
         proj = _project(tmp_path)
@@ -348,7 +350,22 @@ class TestRunCli:
         proj = _project(tmp_path)
         assert run_cli(["--project-root", str(proj)]) == 0
         out = capsys.readouterr().out
-        assert '"pw-foundation~=1.0"' in out and "CLAUDE.md" in out and "✓" not in out
+        major, minor = metadata.version("pw-foundation").split(".")[:2]
+        assert f'"pw-foundation~={major}.{minor}"' in out and "CLAUDE.md" in out and "✓" not in out
+
+    @pytest.mark.parametrize(
+        ("version", "pin"),
+        [
+            ("1.0.4", '"pw-core~=1.0"'),
+            ("2.0.3", '"pw-core~=2.0"'),
+            ("0.27.3", '"pw-core~=0.27.3"'),
+            ("0.28", '"pw-core~=0.28.0"'),
+            ("0.28.0rc1", '"pw-core~=0.28.0"'),
+        ],
+    )
+    def test_a_0x_release_is_pinned_to_its_patch(self, monkeypatch, version, pin):
+        monkeypatch.setattr(wiring, "_installed_version", lambda dist: version)
+        assert wiring._pin("pw-core") == pin
 
     def test_exit_one_on_refusal(self, tmp_path):
         proj = _project(tmp_path)
@@ -431,6 +448,29 @@ class TestCheckWiring:
         rows = _rows(proj)
         assert rows["leftovers"][0] == "WARN" and "docs/pf-core" in rows["leftovers"][1]
         assert "docs/pw-core" in rows["leftovers"][1]
+
+    def test_a_rule_no_installed_package_ships_is_named(self, tmp_path):
+        proj = _project(tmp_path)
+        ensure_wiring(proj)
+        rules = proj / ".ai" / "rules"
+        manifest = json.loads((rules / ".pw-setup.json").read_text())
+        for gone in ("anti-patterns.md", "layering.md"):
+            (rules / gone).write_text("a rule from a package since uninstalled\n")
+            manifest[gone] = "0" * 64
+        manifest["deleted-already.md"] = "0" * 64
+        (rules / ".pw-setup.json").write_text(json.dumps(manifest))
+        assert _rows(proj)["leftovers"] == (
+            "WARN",
+            "no installed package ships .ai/rules/anti-patterns.md, .ai/rules/layering.md any more"
+            " — delete the ones you no longer follow, with their .mdc links",
+        )
+
+    @pytest.mark.parametrize("manifest", ["{not json", "[]"])
+    def test_an_unreadable_rule_manifest_reports_no_leftover_rules(self, tmp_path, manifest):
+        proj = _project(tmp_path)
+        ensure_wiring(proj)
+        (proj / ".ai" / "rules" / ".pw-setup.json").write_text(manifest)
+        assert _rows(proj)["leftovers"] == ("PASS", "none")
 
     def test_framework_checkout_and_non_project_skip(self, tmp_path):
         (tmp_path / "fw" / "src" / "pw_foundation").mkdir(parents=True)

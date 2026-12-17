@@ -1,6 +1,8 @@
 # pw-foundation build gates. Run `pre-commit install` once per clone (from the project
-# venv) so these run on every commit. CI (.github/workflows/guards.yml) is the
-# unskippable backstop. See src/pw_foundation/docs/guards.md.
+# venv) so these run on every commit, and the CHANGELOG check on every push. CI
+# (.github/workflows/guards.yml) is the unskippable backstop. See src/pw_foundation/docs/guards.md.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
@@ -34,6 +36,13 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: release-changelog
+        name: main carries a released CHANGELOG
+        entry: .venv/bin/python bin/check-release-changelog --main
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
       # The gate script is gitignored (it names private consumers), so it is
       # absent in a public clone. Skip only when the whole directory is gone —
       # a missing script inside an existing .ai/scripts/keep/ is a deletion,

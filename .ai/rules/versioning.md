@@ -1,6 +1,6 @@
 # Versioning
 
-pw-foundation is 1.x and consumers pin `pw-foundation~=1.0`, which accepts every 1.x release. So:
+pw-foundation is 1.x and consumers pin `pw-foundation~=1.1`, which accepts every later 1.x release. So:
 
 - A minor release is **additive only**: new functions, new optional parameters with defaults that
   keep today's behavior, new guard checks that are **off** until a consumer turns them on.

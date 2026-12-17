@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
+from pw_foundation import _wiring_rules
 from pw_foundation import wiring as _w
 
 _RULE_LEGACY = re.compile(r"\bpf_core\b|docs/pf-core")  # drift the doctor warns about
@@ -98,6 +100,21 @@ def _guards_row(root: Path) -> Row:
     return ("guards_config", "WARN", f"no {_w._GUARDS_CONFIG} — run pw-setup")
 
 
+def _orphan_rules(root: Path) -> list[str]:
+    """Rules pw-setup copied that no installed package ships any more, still on disk."""
+    rules_dir = root / ".ai" / "rules"
+    try:
+        manifest = json.loads((rules_dir / _wiring_rules._MANIFEST).read_text())
+    except (OSError, ValueError, RecursionError):
+        return []
+    if not isinstance(manifest, dict):
+        return []
+    shipped = {f.name for _, src in _w._rule_sources() for f in src.glob("*.md")}
+    return sorted(
+        n for n in manifest if n == Path(n).name and n not in shipped and (rules_dir / n).is_file()
+    )
+
+
 def _leftovers_row(root: Path) -> Row:
     found: list[str] = []
     if (root / "docs" / _w._LEGACY_LINK).is_dir():
@@ -105,12 +122,15 @@ def _leftovers_row(root: Path) -> Row:
     installed = {name for name, _ in _w._installed()}
     if "pw-core" not in installed and (root / "docs" / "pw-core").is_symlink():
         found.append("docs/pw-core link with pw-core not installed")
-    if found:
-        return (
-            "leftovers",
-            "WARN",
-            "; ".join(found) + " — pw-setup removes links, directories are yours",
+    notes = ["; ".join(found) + " — pw-setup removes links, directories are yours"] if found else []
+    orphans = _orphan_rules(root)
+    if orphans:
+        notes.append(
+            f"no installed package ships {', '.join(f'.ai/rules/{n}' for n in orphans)} any more"
+            " — delete the ones you no longer follow, with their .mdc links"
         )
+    if notes:
+        return ("leftovers", "WARN", "; ".join(notes))
     return ("leftovers", "PASS", "none")
 
 

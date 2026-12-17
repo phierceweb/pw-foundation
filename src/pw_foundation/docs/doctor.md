@@ -37,12 +37,12 @@ Exit code: `0` when no check FAILs (WARNs don't flip it), `1` otherwise.
 | `copy.mixed` | WARN when one package is editable and the other comes from site-packages: edits to the site-packages one never reach this venv. Names both paths and the fix (`pip install -e ../pw-foundation -e ../pw-core`). Absent when both match. |
 | `python.interpreter` | Interpreter version (FAIL below the 3.12 floor) and active venv path. |
 | `env.resolution` | `LOG_LEVEL` and `LOG_FILE` as the app would see them — a `.env` in the working directory is loaded first (shell values win), and the report names which. |
-| `wiring.docs_link.pw-foundation`, `wiring.docs_link.pw-core` | Is `docs/<package>` a live symlink to that package's installed docs. WARN names the fix (`pw-setup`); FAIL on a broken link or a non-symlink squatting on the path. The whole group SKIPs in a framework checkout or a directory with no `docs/`. |
-| `wiring.rules`, `wiring.editor_links`, `wiring.guards_config`, `wiring.leftovers` | Whether every starter rule is present with a working `.mdc` link and none still names the old framework; whether `.claude/` and `.cursor/` point at `.ai/`; whether `.pw-guards.toml` exists (FAIL while a legacy gate config is present); leftover links and directories. WARN names `pw-setup`. See [wiring.md](wiring.md). |
+| `wiring.docs_link.pw-foundation`, `wiring.docs_link.pw-core` | Is `docs/<package>` a live symlink to that package's installed docs. WARN names the fix (`pw-setup`); FAIL on a broken link or a non-symlink squatting on the path. The whole group SKIPs in a framework checkout or outside a project root (no `pyproject.toml`, `setup.cfg`, `setup.py` or `.git`). |
+| `wiring.rules`, `wiring.editor_links`, `wiring.guards_config`, `wiring.leftovers` | Whether every starter rule is present with a working `.mdc` link and none still names the old framework; whether `.claude/` and `.cursor/` point at `.ai/`; whether `.pw-guards.toml` exists (FAIL while a legacy gate config is present); leftover links and directories, and starter rules no installed package ships any more. WARN names the fix. See [wiring.md](wiring.md). |
 
 ## Checks contributed by pw-core
 
-When pw-core is installed, `pw-doctor` appends the rows its `pw_core.doctor.checks()` returns, under their own groups; a plugin that is present but fails to load becomes a `plugin.pw_core.doctor` FAIL row instead of a crash. pw-core's doctor doc describes those checks. Without pw-core, `--db` adds nothing.
+When pw-core is installed, `pw-doctor` appends the rows its `pw_core.doctor.checks()` returns, under their own groups; a plugin that is present but fails to load becomes a `plugin.pw_core.doctor` FAIL row instead of a crash. [pw-core's doctor doc](https://github.com/phierceweb/pw-core/blob/main/src/pw_core/docs/doctor.md) describes those checks. Without pw-core, `--db` adds nothing.
 
 ## `--release` (opt-in)
 
@@ -70,6 +70,6 @@ including mid-incident.
 A pw-foundation check is a function returning `list[CheckResult]` in `pw_foundation/doctor.py`
 (or `_doctor_release.py` for a `--release` check), appended to the internal checks
 tuple. A check about pw-core's surface belongs in `pw_core.doctor.checks()`, which
-`pw-doctor` discovers by import (`PLUGIN_MODULE`) — there is no registry beyond that.
+`pw-doctor` discovers by importing `pw_core.doctor` — there is no registry beyond that.
 Keep new checks inside the invariants above: read-only, no network by default, no
 consumer-code imports.

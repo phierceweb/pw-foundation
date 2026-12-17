@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pw-foundation"
-version = "1.0.0"
+version = "1.1.0"
 description = "Dependency-light Python foundation: structured logging, an exception hierarchy, config from env, parallel helpers, pure utilities, and a structural build gate"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -47,11 +47,13 @@ dev = [
     "types-nanoid",
     "pre-commit>=4.6",
     "build>=1.2",
+    "packaging>=24",  # test-only: the pin test's oracle
     # Test-only: the exception unwrap is pydantic-specific and is tested against the real thing.
     "pydantic>=2.13",
 ]
 
 [project.urls]
+Homepage = "https://phierceweb.com/projects/pw-foundation/"
 Documentation = "https://github.com/phierceweb/pw-foundation/blob/main/src/pw_foundation/docs/modules.md"
 Repository = "https://github.com/phierceweb/pw-foundation"
 Changelog = "https://github.com/phierceweb/pw-foundation/blob/main/CHANGELOG.md"
@@ -77,7 +79,7 @@ pythonpath = ["."]
 # script is named explicitly because a directory expands to *.py only.
 [tool.mypy]
 python_version = "3.12"
-files = ["src", "bin", "bin/verify-bare-install"]
+files = ["src", "bin", "bin/verify-bare-install", "bin/check-release-changelog"]
 scripts_are_modules = true
 
 # Conservative set: ruff's defaults (E, W, F) plus bugbear (B). Layout is
@@ -86,7 +88,7 @@ scripts_are_modules = true
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-include = ["bin/verify-bare-install"]
+extend-include = ["bin/verify-bare-install", "bin/check-release-changelog"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "B"]

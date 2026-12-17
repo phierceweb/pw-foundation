@@ -25,7 +25,8 @@ pw-setup --project-root path   # or name it
 | a legacy `docs/pf-core` symlink is removed | a real directory there is reported, not touched |
 
 It ends by printing the pins to put in `pyproject.toml` (`"pw-foundation~=<installed major.minor>"`,
-and pw-core's when installed) and the `CLAUDE.md` pointer: assistants read `.ai/rules/` and
+and pw-core's when installed; a 0.x release is pinned to its patch, `~=0.27.3`, since a 0.x minor
+may break) and the `CLAUDE.md` pointer: assistants read `.ai/rules/` and
 `docs/pw-foundation/modules.md` (and `docs/pw-core/modules.md`).
 
 **The docs links are absolute paths into this machine's venv.** `pw-setup` adds them to
@@ -56,4 +57,5 @@ name shipped by both packages is reported as a collision and pw-foundation's cop
 a broken link, a non-symlink at the path, or a link into a *different* copy of the package),
 `rules` (WARN for missing rules, FAIL for a broken `.mdc` link, WARN for a rule that still names
 the old framework), `editor_links`, `guards_config` (FAIL while a legacy config is present), and
-`leftovers`. The group SKIPs in a framework checkout or outside a project root.
+`leftovers` (WARN for a legacy directory, a `docs/pw-core` link without pw-core, or a starter rule
+`pw-setup` copied that no installed package ships any more). The group SKIPs in a framework checkout or outside a project root.

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import TypeGuard
 
 from pw_foundation.exceptions import ConfigurationError
-from pw_foundation.guards.framework_rules import all_rules, rule_names
+from pw_foundation.guards.framework_rules import _absent_plugin_note, all_rules, rule_names
 
 _SECTION = "[tool.pw_guards.framework]"
 _KEYS = frozenset({"root", "disable", "enable", "replace", "exempt"})
@@ -123,6 +123,7 @@ def _known(name: str, where: str) -> str:
     if name not in rule_names():
         raise ConfigurationError(
             f"{_SECTION} {where}: unknown rule {name!r} (rules: {sorted(rule_names())})"
+            + _absent_plugin_note()
         )
     return name
 

@@ -39,6 +39,8 @@ These are declared on `AppConfig` and available to every project:
 | `APP_NAME` | `str` | `"App"` | Application name (sent in API headers) |
 | `APP_URL` | `str` | `""` | Application URL (sent in API headers) |
 
+`setup_logging()` also reads `LOG_TRACEBACK_LOCALS` from the environment; it is not an `AppConfig` setting — see [logging.md](logging.md#local-variables-in-tracebacks).
+
 pw-core's `pw_core.config.AppConfig` subclasses this one with the framework's settings (database, providers, web server, limits); a project on pw-core subclasses that class, and its config doc lists them.
 
 ## Type coercion

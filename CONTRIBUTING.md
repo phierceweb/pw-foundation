@@ -49,6 +49,10 @@ And hold the change to these standards:
   soft target they warn (canonical values in `pw_foundation/guards/config.py`).
 - **pw-core must still pass.** pw-core imports this package; run its suite
   against your tree before tagging.
+- **`main` carries only releases.** A commit on `main`, a push to `main` or a
+  `v` tag, and CI on both run `bin/check-release-changelog`: the top CHANGELOG
+  section is `## vX.Y.Z — YYYY-MM-DD` with `pyproject.toml`'s version, and no
+  section is Unreleased.
 
 ## Coding conventions
 
@@ -62,7 +66,7 @@ The full set lives in [`.ai/rules/`](.ai/rules/). The essentials:
 
 ## Versioning & deprecations
 
-Consumers pin `pw-foundation~=1.0`, which accepts every 1.x release, so a 1.x release is
+Consumers pin `pw-foundation~=1.1`, which accepts every later 1.x release, so a 1.x release is
 **additive only**: new functions, new optional parameters whose defaults keep
 today's behavior, new guard checks that stay off until a project turns them on. A
 patch release restores documented behavior. A default-behavior change, a removal,

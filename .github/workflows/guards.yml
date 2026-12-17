@@ -17,3 +17,6 @@ jobs:
         run: ruff check src tests bin
       - name: ruff format
         run: ruff format --check src tests bin
+      - name: main carries a released CHANGELOG
+        if: github.ref == 'refs/heads/main'
+        run: python bin/check-release-changelog

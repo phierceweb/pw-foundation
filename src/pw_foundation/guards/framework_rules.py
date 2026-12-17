@@ -1,6 +1,6 @@
 """The framework check's rules: hand-rolled code pw-foundation already replaces, each naming its fix.
 
-pw-core contributes rules for what *it* replaces through :data:`PLUGIN_MODULE`.
+pw-core contributes rules for what *it* replaces through ``pw_core.guards_rules``.
 
 A rule's ``name`` is what ``disable``, ``replace`` and ``exempt`` refer to. ``kind`` picks the
 mechanism: ``import`` and ``raise`` match the AST, ``call`` is a regex over code with strings
@@ -117,17 +117,31 @@ def _plugin():
     return optional_module(_PLUGIN_MODULE)
 
 
+def _sequence(plugin: object, attr: str, of: type) -> tuple:
+    value = getattr(plugin, attr, ())
+    if not isinstance(value, tuple | list) or not all(isinstance(v, of) for v in value):
+        raise ConfigurationError(
+            f"{_PLUGIN_MODULE}.{attr} must be a tuple or list of {of.__name__}, not {value!r}"
+        )
+    return tuple(value)
+
+
 def all_rules() -> tuple[FrameworkRule, ...]:
     """Base rules followed by the plugin's, when pw-core is installed."""
     plugin = _plugin()
     if plugin is None:
         return RULES
-    extra = tuple(getattr(plugin, "RULES", ()))
+    extra = _sequence(plugin, "RULES", FrameworkRule)
     for rule in extra:
-        if not isinstance(rule, FrameworkRule) or rule.kind not in _KINDS:
+        if rule.kind not in _KINDS:
             raise ConfigurationError(
-                f"{_PLUGIN_MODULE}.RULES has a rule of unknown kind: {getattr(rule, 'kind', rule)!r}"
+                f"{_PLUGIN_MODULE}.RULES has a rule of unknown kind: {rule.kind!r}"
             )
+    seen = {r.name for r in RULES}
+    for rule in extra:
+        if rule.name in seen:
+            raise ConfigurationError(f"{_PLUGIN_MODULE}.RULES names {rule.name!r} twice")
+        seen.add(rule.name)
     return (*RULES, *extra)
 
 
@@ -138,7 +152,13 @@ def rule_names() -> frozenset[str]:
 def layering_db_modules() -> tuple[str, ...]:
     """Modules an orchestrator must not import directly — the db layer, named by the plugin."""
     plugin = _plugin()
-    return tuple(getattr(plugin, "DB_MODULES", ())) if plugin is not None else ()
+    return _sequence(plugin, "DB_MODULES", str) if plugin is not None else ()
+
+
+def _absent_plugin_note() -> str:
+    if _plugin() is not None:
+        return ""
+    return f"; rules from {_PLUGIN_MODULE} count only when pw-core is installed, and it is not installed"
 
 
 __all__ = ["RULES", "FrameworkRule", "all_rules", "rule_names"]

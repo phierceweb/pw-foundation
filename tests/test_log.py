@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import functools
+import json
 import logging
+import re
 import warnings
 
 import pytest
@@ -412,6 +415,151 @@ class TestExcInfoRendering:
         assert "kaboom" in content
         assert "AppError" in content
         assert "Traceback" in content
+
+
+# Joined at runtime: a literal would also show up in the traceback's source lines.
+_MARKER = "-".join(("held", "in", "a", "local"))
+
+
+def _connect(credential: str) -> None:
+    headers = {"auth": credential}
+    raise ConnectionError(f"refused after {len(headers)} try")
+
+
+def _load(credential: str) -> None:
+    try:
+        _connect(credential)
+    except ConnectionError as exc:
+        raise ClientError("load failed") from exc
+
+
+def _raised() -> ClientError:
+    try:
+        _load(_MARKER)
+    except ClientError as exc:
+        return exc
+    raise AssertionError("_load did not raise")
+
+
+def _log_with_exc_info(exc: BaseException) -> None:
+    try:
+        raise exc
+    except ClientError:
+        get_logger("plain").error("load_failed", exc_info=True)
+
+
+def _setup(**kwargs) -> None:
+    logging.getLogger().handlers.clear()  # pytest's own, which would stop setup installing ours
+    setup_logging(**kwargs)
+
+
+_LOG_CALLS = pytest.mark.parametrize("log", [log_exception, _log_with_exc_info])
+
+
+def _console_text(capsys: pytest.CaptureFixture[str]) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().err)
+
+
+class TestTracebackLocals:
+    """Console tracebacks leave out frame locals unless asked; the file log never has them."""
+
+    @pytest.fixture(autouse=True)
+    def _wide_console(self, monkeypatch):
+        monkeypatch.setenv("COLUMNS", "200")
+        monkeypatch.delenv("LOG_TRACEBACK_LOCALS", raising=False)
+
+    @_LOG_CALLS
+    def test_default_shows_the_traceback_without_locals(self, capsys, log):
+        _setup()
+        log(_raised())
+        out = _console_text(capsys)
+        assert _MARKER not in out
+        assert "test_log.py" in out
+        for frame in ("in _load", "in _connect"):
+            assert frame in out
+        assert "_connect(credential)" in out
+        assert "ConnectionError: refused after 1 try" in out
+        assert "direct cause" in out
+        assert "ClientError: load failed" in out
+
+    def test_implicit_setup_leaves_out_locals(self, capsys):
+        logging.getLogger().handlers.clear()
+        log_exception(_raised())
+        out = _console_text(capsys)
+        assert "ClientError: load failed" in out
+        assert _MARKER not in out
+
+    @_LOG_CALLS
+    def test_env_var_shows_locals(self, capsys, monkeypatch, log):
+        monkeypatch.setenv("LOG_TRACEBACK_LOCALS", "true")
+        _setup()
+        log(_raised())
+        assert _MARKER in _console_text(capsys)
+
+    @_LOG_CALLS
+    def test_argument_shows_locals(self, capsys, log):
+        _setup(traceback_locals=True)
+        log(_raised())
+        assert _MARKER in _console_text(capsys)
+
+    @pytest.mark.parametrize(("arg", "env"), [(True, "0"), (False, "1")])
+    def test_argument_wins_over_env_var(self, capsys, monkeypatch, arg, env):
+        monkeypatch.setenv("LOG_TRACEBACK_LOCALS", env)
+        _setup(traceback_locals=arg)
+        log_exception(_raised())
+        assert (_MARKER in _console_text(capsys)) is arg
+
+    def test_reconfiguring_without_the_argument_turns_locals_off_again(self, capsys):
+        _setup(traceback_locals=True)
+        _setup()
+        log_exception(_raised())
+        assert _MARKER not in _console_text(capsys)
+
+    def test_malformed_env_var_leaves_out_locals_and_warns_in_the_log(
+        self, capsys, monkeypatch, tmp_path
+    ):
+        monkeypatch.setenv("LOG_TRACEBACK_LOCALS", "maybe")
+        log_file = tmp_path / "app.jsonl"
+        _setup(log_file=str(log_file))
+        (warning,) = [json.loads(line) for line in log_file.read_text().splitlines()]
+        assert (warning["event"], warning["var"]) == ("env_var_malformed", "LOG_TRACEBACK_LOCALS")
+        log_exception(_raised())
+        out = _console_text(capsys)
+        assert "env_var_malformed" in out
+        assert _MARKER not in out
+
+    def test_locals_stay_off_when_the_log_file_cannot_be_opened(self, capsys, tmp_path):
+        (tmp_path / "taken").write_text("")
+        with pytest.raises(FileExistsError):
+            _setup(log_file=str(tmp_path / "taken" / "app.jsonl"), traceback_locals=True)
+        log_exception(_raised())
+        out = _console_text(capsys)
+        assert "ClientError: load failed" in out
+        assert _MARKER not in out
+
+    @_LOG_CALLS
+    def test_file_output_is_the_same_either_way(self, tmp_path, log):
+        records = []
+        for show in (False, True):
+            log_file = tmp_path / f"{show}.jsonl"
+            _setup(log_file=str(log_file), traceback_locals=show)
+            log(_raised())
+            (record,) = [json.loads(line) for line in log_file.read_text().splitlines()]
+            record.pop("timestamp")
+            records.append(record)
+        assert "in _connect" in records[0]["exception"]
+        assert _MARKER not in json.dumps(records)
+        assert records[0] == records[1]
+
+    @pytest.mark.parametrize("colors", [True, False])
+    def test_traceback_colors_follow_the_renderer(self, capsys, monkeypatch, colors):
+        monkeypatch.delenv("NO_COLOR", raising=False)
+        renderer = functools.partial(structlog.dev.ConsoleRenderer, colors=colors)
+        monkeypatch.setattr(structlog.dev, "ConsoleRenderer", renderer)
+        _setup()
+        log_exception(_raised())
+        traceback = capsys.readouterr().err.partition("Traceback")[2]
+        assert ("\x1b[" in traceback) is colors
 
 
 def test_importing_a_library_module_leaves_a_consumer_root_level_alone():
