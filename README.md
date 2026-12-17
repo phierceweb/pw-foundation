@@ -1,10 +1,14 @@
-# pw-foundation
+# <img src="https://raw.githubusercontent.com/phierceweb/pw-foundation/main/.github/images/icon.png" alt="" width="32" height="32" align="absmiddle"> pw-foundation
 
-[![PyPI](https://img.shields.io/pypi/v/pw-foundation)](https://pypi.org/project/pw-foundation/)
+[![PyPI](https://img.shields.io/pypi/v/pw-foundation)](https://pypi.org/project/pw-foundation/) · [Project page](https://phierceweb.com/projects/pw-foundation/)
 
 The dependency-light foundation for a Python project: structured logging, an exception hierarchy that keeps expected domain failures apart from real errors, configuration resolved from the environment, console output and parallel helpers, a `Service` base class, a set of pure utilities, and a structural build gate that fails CI when a file, a function or an import crosses the line the project drew. Five small dependencies (python-dotenv, pyyaml, structlog, nanoid, rich), no extras, no HTTP or database stack.
 
 pw-foundation is the foundation layer formerly shipped inside pf-core (through 0.26.0); it is published on its own so a project that needs none of the LLM, database or web machinery can pin this package alone. Projects that do need that machinery install [pw-core](https://github.com/phierceweb/pw-core), which depends on this.
+
+![Bars for four Python files against a soft limit of 300 lines and a hard limit of 500. report.py, at 520, is red, and below it pw-guards prints FAIL and exits 1.](https://raw.githubusercontent.com/phierceweb/pw-foundation/main/.github/images/file-over-the-limit.png)
+
+<sub>`pw-guards`, the build gate, on a small example package. One file is over the 500-line hard limit, so it exits 1 and the commit or CI run fails.</sub>
 
 ## Install
 
