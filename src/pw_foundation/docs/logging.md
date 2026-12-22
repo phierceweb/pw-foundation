@@ -40,6 +40,19 @@ setup_logging(app_logger_name="myproject")  # handlers on the "myproject" logger
 With a named logger, only `myproject.*` records reach the handlers, and
 `log_exception()` logs under `myproject.exceptions`.
 
+A library that sets up logging for itself at import can check first, so it does
+not replace a setup that `setup_logging()` has already made:
+
+```python
+from pw_foundation.log import is_configured, setup_logging
+
+if not is_configured():
+    setup_logging(app_logger_name="mylib")
+```
+
+`is_configured()` is true once `setup_logging()` has been called, directly or by
+the implicit setup.
+
 ## Getting a logger
 
 ```python

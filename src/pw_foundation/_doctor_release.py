@@ -18,13 +18,31 @@ def _git(*args: str) -> tuple[int, str]:
     return proc.returncode, proc.stdout.strip()
 
 
-def _changelog_version() -> str | None:
+# ## vX.Y.Z / ## [X.Y.Z] / ## X.Y.Z, a date after it allowed
+_VERSION_HEADING = re.compile(r"^## \[?v?(\d+\.\d+[^\]\s]*)", re.MULTILINE)
+_H2 = re.compile(r"^## .*", re.MULTILINE)
+_UNRELEASED = re.compile(r"\bunreleased\b", re.IGNORECASE)
+
+
+def _changelog_text() -> str | None:
     changelog = Path.cwd() / "CHANGELOG.md"
-    if not changelog.is_file():
-        return None
-    # ## vX.Y.Z / ## [X.Y.Z] / ## X.Y.Z, a date after it allowed; an Unreleased heading has no digits
-    match = re.search(r"^## \[?v?(\d+\.\d+[^\]\s]*)", changelog.read_text(), re.MULTILINE)
+    return changelog.read_text() if changelog.is_file() else None
+
+
+def _changelog_version() -> str | None:
+    text = _changelog_text()
+    match = _VERSION_HEADING.search(text) if text is not None else None
     return match.group(1) if match else None
+
+
+def _unreleased_heading() -> str | None:
+    """The first ``##`` heading that says unreleased, down to the first version heading."""
+    for heading in _H2.findall(_changelog_text() or ""):
+        if _UNRELEASED.search(heading):
+            return heading.rstrip()
+        if _VERSION_HEADING.match(heading):
+            return None
+    return None
 
 
 def _cwd_pyproject_version() -> str | None:
@@ -60,14 +78,26 @@ def release_checks() -> list[CheckResult]:
             )
         )
     elif pkg_version == cl_version:
-        results.append(
-            CheckResult(
-                "release",
-                "versions",
-                "PASS",
-                f"pyproject {pkg_version} == CHANGELOG v{cl_version}",
+        unreleased = _unreleased_heading()
+        if unreleased is None:
+            results.append(
+                CheckResult(
+                    "release",
+                    "versions",
+                    "PASS",
+                    f"pyproject {pkg_version} == CHANGELOG v{cl_version}",
+                )
             )
-        )
+        else:
+            results.append(
+                CheckResult(
+                    "release",
+                    "versions",
+                    "WARN",
+                    f"pyproject {pkg_version} == CHANGELOG v{cl_version}, but the CHANGELOG "
+                    f"heading '{unreleased}' says unreleased",
+                )
+            )
     else:
         results.append(
             CheckResult(

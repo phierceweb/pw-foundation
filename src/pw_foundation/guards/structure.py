@@ -9,7 +9,6 @@ imports that violate the four-layer call direction (for consumer apps).
 
 from __future__ import annotations
 
-import argparse
 import json
 import tomllib
 from dataclasses import dataclass
@@ -17,7 +16,7 @@ from pathlib import Path
 
 from pw_foundation.exceptions import ConfigurationError
 from pw_foundation.guards._adoption import allowlist_block, baseline_block
-from pw_foundation.guards.comments import total_root_problems
+from pw_foundation.guards._cli_args import DEFAULT_CONFIG, config_problems, gate_parser
 from pw_foundation.guards.config import (
     HARD_DEFAULT,
     SOFT_DEFAULT,
@@ -37,7 +36,6 @@ from pw_foundation.guards.layering import (
 from pw_foundation.guards._opt_in import report_opt_in
 
 
-_DEFAULT_CONFIG = ".pw-guards.toml"
 _LEGACY_CONFIG = ".pf-guards.toml"  # the pre-rename file name; its presence alone fails the gate
 
 
@@ -137,59 +135,6 @@ def _load_baseline(path: str | None) -> dict[str, int]:
     return {k: int(v) for k, v in json.loads(p.read_text(encoding="utf-8")).items()}
 
 
-def _config_problems(*, hard: int, soft: int, cfg: GuardsConfig, roots: list[str]) -> list[str]:
-    """Nonsense-value checks for the resolved gate config (fail loud, exit 2)."""
-    out = total_root_problems(roots, cfg.comment_budget) if cfg.comment_budget is not None else []
-    if hard <= 0:
-        out.append(f"hard must be positive (got {hard})")
-    if soft <= 0:
-        out.append(f"soft must be positive (got {soft})")
-    if cfg.util <= 0:
-        out.append(f"util must be positive (got {cfg.util})")
-    if not 0 < cfg.soft_fraction <= 1:
-        out.append(f"soft_fraction must be in (0, 1] (got {cfg.soft_fraction})")
-    bad_layers = {k: v for k, v in cfg.layers.items() if v <= 0}
-    if bad_layers:
-        out.append(f"layers limits must be positive (got {bad_layers})")
-    bad_baseline = {k: v for k, v in cfg.baseline.items() if v <= 0}
-    if bad_baseline:
-        out.append(f"baseline counts must be positive (got {bad_baseline})")
-    return out
-
-
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="pw-guards", description="pw-foundation structural gate")
-    parser.add_argument("--config", default=_DEFAULT_CONFIG)
-    parser.add_argument("--root", default=None)
-    parser.add_argument("--hard", type=int, default=None)
-    parser.add_argument("--soft", type=int, default=None)
-    parser.add_argument("--baseline", default=None)
-    parser.add_argument(
-        "--emit-allowlist",
-        action="store_true",
-        help="print a paste-ready [tool.pw_guards.layering_allowlist] block for "
-        "current violations instead of failing (gate adoption helper)",
-    )
-    parser.add_argument(
-        "--emit-baseline",
-        action="store_true",
-        help="print a paste-ready [tool.pw_guards.baseline] block grandfathering "
-        "every file currently over its hard limit (gate adoption helper)",
-    )
-    parser.add_argument(
-        "--framework",
-        action="store_true",
-        help="run only the framework check, with every rule on when "
-        "[tool.pw_guards.framework] is absent",
-    )
-    parser.add_argument(
-        "--report",
-        action="store_true",
-        help="list framework breaches without failing on them (rollout)",
-    )
-    return parser
-
-
 def run_cli(argv: list[str] | None = None) -> int:
     """Run the structural gate. Returns the process exit code (0 ok, 1 fail).
 
@@ -202,12 +147,12 @@ def run_cli(argv: list[str] | None = None) -> int:
     runs when [tool.pw_guards.framework] exists, or on --framework (it alone) or
     --report (its breaches listed, never failing).
     """
-    args = _parser().parse_args(argv)
+    args = gate_parser().parse_args(argv)
 
-    if args.config == _DEFAULT_CONFIG and Path(_LEGACY_CONFIG).is_file():
+    if args.config == DEFAULT_CONFIG and Path(_LEGACY_CONFIG).is_file():
         print(
             f"pw-guards: {_LEGACY_CONFIG} is present — the gate does not run beside the old config. "
-            f"pw-setup migrates it into {_DEFAULT_CONFIG} (or move it by hand and rename its table "
+            f"pw-setup migrates it into {DEFAULT_CONFIG} (or move it by hand and rename its table "
             "to [tool.pw_guards])"
         )
         return 2
@@ -222,12 +167,12 @@ def run_cli(argv: list[str] | None = None) -> int:
         except (tomllib.TOMLDecodeError, ValueError, ConfigurationError) as e:
             print(f"pw-guards: malformed config {args.config}: {e}")
             return 2
-    elif args.config == _DEFAULT_CONFIG and args.root is not None:
+    elif args.config == DEFAULT_CONFIG and args.root is not None:
         cfg = GuardsConfig()  # ad-hoc run, fully flag-specified (gate adoption)
     else:
         hint = (
             " — create it with a [tool.pw_guards] table (root = ...), or pass --root for an ad-hoc run"
-            if args.config == _DEFAULT_CONFIG
+            if args.config == DEFAULT_CONFIG
             else ""
         )
         print(f"pw-guards: config not found: {args.config}{hint}")
@@ -237,7 +182,7 @@ def run_cli(argv: list[str] | None = None) -> int:
     hard = args.hard if args.hard is not None else cfg.hard
     soft = args.soft if args.soft is not None else cfg.soft
 
-    problems = _config_problems(hard=hard, soft=soft, cfg=cfg, roots=roots)
+    problems = config_problems(hard=hard, soft=soft, cfg=cfg, roots=roots)
     if problems:
         for p in problems:
             print(f"pw-guards: bad config: {p}")

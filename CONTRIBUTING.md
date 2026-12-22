@@ -66,7 +66,7 @@ The full set lives in [`.ai/rules/`](.ai/rules/). The essentials:
 
 ## Versioning & deprecations
 
-Consumers pin `pw-foundation~=1.1`, which accepts every later 1.x release, so a 1.x release is
+Consumers pin `pw-foundation~=1.2`, which accepts every later 1.x release, so a 1.x release is
 **additive only**: new functions, new optional parameters whose defaults keep
 today's behavior, new guard checks that stay off until a project turns them on. A
 patch release restores documented behavior. A default-behavior change, a removal,

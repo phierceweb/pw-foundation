@@ -52,7 +52,7 @@ mismatch surfaces at your desk instead of when the upload 400s.
 
 | Check | Attests |
 |---|---|
-| `release.versions` | `pyproject.toml` `version` vs the first versioned heading in `CHANGELOG.md` — `## vX.Y.Z`, `## [X.Y.Z]` or `## X.Y.Z`, with or without a date after it; an `Unreleased` heading above it is skipped. FAIL on mismatch ("sync before tagging"); WARN when the CHANGELOG has no v-heading; SKIP without a pyproject version. |
+| `release.versions` | `pyproject.toml` `version` vs the first versioned heading in `CHANGELOG.md` — `## vX.Y.Z`, `## [X.Y.Z]` or `## X.Y.Z`, with or without a date after it. FAIL on mismatch ("sync before tagging"); WARN when the versions match but that heading, or a `##` heading above it, says unreleased (`## Unreleased`, `## [Unreleased]`, `## 0.1.0 — unreleased`), and when the CHANGELOG has no v-heading; SKIP without a pyproject version. |
 | `release.tag` | Whether `v<pyproject-version>` is among the git tags pointing at HEAD. FAIL when HEAD is tagged a different version (a build of that tag won't match the package); SKIP when nothing is tagged at HEAD. |
 | `release.tree` | `git status --porcelain`. WARN on uncommitted changes — they're not part of any build of HEAD. |
 

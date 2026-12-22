@@ -168,8 +168,6 @@ class TestLoggerNameAdoption:
         assert log_mod._app_logger_name == ""
 
     def test_arbitrary_package_logger_has_no_own_handler_but_is_reachable(self):
-        # Before the fix, a non-"app" logger had no reachable handler (handlers
-        # lived on "app"). Now they're on root, so any package is covered.
         logging.getLogger().handlers.clear()
         log_mod._setup_done = False
         setup_logging(level="INFO")
@@ -207,6 +205,31 @@ class TestGetLogger:
         assert log_mod._setup_done is False
         get_logger("test")
         assert log_mod._setup_done is True
+
+
+class TestIsConfigured:
+    def test_false_before_any_setup(self):
+        assert log_mod.is_configured() is False
+
+    def test_true_after_an_explicit_setup(self):
+        setup_logging()
+        assert log_mod.is_configured() is True
+
+    def test_true_after_get_logger_sets_up_implicitly(self):
+        get_logger("test.implicit")
+        assert log_mod.is_configured() is True
+
+    def test_a_library_can_claim_its_logger_before_the_implicit_setup(self):
+        claimed = logging.getLogger("claimed")
+        assert claimed.handlers == []
+        try:
+            if not log_mod.is_configured():
+                setup_logging(app_logger_name="claimed")
+            get_logger("claimed.module")
+            assert len(claimed.handlers) == 1
+            assert _console_handlers() == []
+        finally:
+            claimed.handlers.clear()
 
 
 class TestLogVerbose:
@@ -372,7 +395,6 @@ class TestLogException:
         """Circular __cause__ chains don't cause infinite loops."""
         exc_a = AppError("a", context={"from_a": 1})
         exc_b = AppError("b", context={"from_b": 2}, cause=exc_a)
-        # Manually create a cycle
         exc_a.__cause__ = exc_b
         with caplog.at_level(logging.DEBUG):
             log_exception(exc_b)

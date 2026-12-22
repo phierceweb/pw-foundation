@@ -3,6 +3,14 @@
 Notable changes to pw-foundation, newest first. Consumers pin `pw-foundation~=1.0`; 1.x releases are
 additive (see CONTRIBUTING) except the entries marked **Not additive**.
 
+## v1.2.0 — 2026-12-21
+
+- `pw_foundation.log.is_configured()`: whether `setup_logging()` has been called, directly or by
+  the implicit setup.
+- `pw-doctor --release`: `release.versions` WARNs, where it PASSed, when the versions match but the
+  CHANGELOG's first version heading, or a `##` heading above it, says unreleased. The exit code is
+  unchanged.
+
 ## v1.1.0 — 2026-12-19
 
 - **Not additive:** console tracebacks leave out each frame's local variables.

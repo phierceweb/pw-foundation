@@ -8,12 +8,12 @@ How to install `pw-foundation`, pin it, and develop it alongside a consumer.
 
 | Scenario | Command |
 |----------|---------|
-| A project with no LLM, database or web layer | `pip install pw-foundation`, and pin `"pw-foundation~=1.1"` in `pyproject.toml` |
-| A project on the pw-core framework | pin both: `"pw-foundation~=1.1"` and `"pw-core[<extras>]~=<current pw-core minor>"` — a pw-core consumer imports `pw_foundation.*` directly, so it declares it |
+| A project with no LLM, database or web layer | `pip install pw-foundation`, and pin `"pw-foundation~=1.2"` in `pyproject.toml` |
+| A project on the pw-core framework | pin both: `"pw-foundation~=1.2"` and `"pw-core[<extras>]~=<current pw-core minor>"` — a pw-core consumer imports `pw_foundation.*` directly, so it declares it |
 | Developing pw-foundation itself | `pip install -e path/to/pw-foundation` |
 | Developing pw-core alongside pw-foundation | `pip install -e ../pw-foundation -e ../pw-core` — both editable, or `pw-doctor` warns about a mixed install |
 
-**The pin is two components.** `pw-foundation~=1.1` accepts every later 1.x release; a three-component pin (`~=1.1.0`) would accept only 1.1.x and silently freeze a project out of 1.2. pw-foundation's 1.x line is additive (see [CONTRIBUTING](https://github.com/phierceweb/pw-foundation/blob/main/CONTRIBUTING.md)) apart from changes the [CHANGELOG](https://github.com/phierceweb/pw-foundation/blob/main/CHANGELOG.md) marks **Not additive**.
+**The pin is two components.** `pw-foundation~=1.2` accepts every later 1.x release; a three-component pin (`~=1.2.0`) would accept only 1.2.x and silently freeze a project out of 1.3. pw-foundation's 1.x line is additive (see [CONTRIBUTING](https://github.com/phierceweb/pw-foundation/blob/main/CONTRIBUTING.md)) apart from changes the [CHANGELOG](https://github.com/phierceweb/pw-foundation/blob/main/CHANGELOG.md) marks **Not additive**.
 
 ## Wiring a consumer
 
@@ -42,7 +42,7 @@ If the project also uses pw-core, install pw-core editable too. `pip install -e 
 
 ```toml
 dependencies = [
-    "pw-foundation~=1.1",
+    "pw-foundation~=1.2",
 ]
 ```
 

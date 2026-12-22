@@ -50,10 +50,8 @@ _shared_processors: list = [
     structlog.processors.TimeStamper(fmt="iso"),
     structlog.stdlib.PositionalArgumentsFormatter(),
     structlog.processors.StackInfoRenderer(),
-    # NOTE: format_exc_info is deliberately NOT in the shared chain. It must not
-    # run before ConsoleRenderer, which renders exceptions itself (prettily) and
-    # warns if a pre-formatted `exception` string is already present. It's
-    # applied only in the JSON/file path below, which does want the string form.
+    # No format_exc_info here: ConsoleRenderer renders exceptions itself and warns
+    # on a pre-formatted one. The file handler adds it.
 ]
 
 
@@ -104,18 +102,15 @@ def setup_logging(
         cache_logger_on_first_use=True,
     )
 
-    # "" -> root logger (logging.getLogger("") is the root).
     _app_logger_name = app_logger_name if app_logger_name is not None else ""
     app_log = logging.getLogger(_app_logger_name)
 
-    # Respect a consumer's own handlers on FIRST setup only — and leave their level
-    # alone. On reconfigure we just removed ours; bailing here would leave no
-    # pw-foundation handlers installed.
+    # First setup only: a consumer's own handlers and level stay. On reconfigure
+    # ours were just removed, so returning here would leave none.
     if app_log.handlers and not reconfiguring:
         return
     app_log.setLevel(logging.DEBUG)
 
-    # Console handler with colored output
     traceback_formatter = structlog.dev.RichTracebackFormatter(show_locals=False)
     renderer = structlog.dev.ConsoleRenderer(
         sort_keys=False, exception_formatter=traceback_formatter
@@ -133,7 +128,6 @@ def setup_logging(
     app_log.addHandler(ch)
     _installed_handlers.append(ch)
 
-    # JSON-lines file handler (always at DEBUG)
     file_path = log_file if log_file is not None else os.environ.get("LOG_FILE", "")
     if file_path and file_path.strip():
         log_path = Path(file_path.strip())
@@ -147,9 +141,6 @@ def setup_logging(
         fh.setLevel(logging.DEBUG)
         fh.setFormatter(
             structlog.stdlib.ProcessorFormatter(
-                # format_exc_info runs here (JSON wants the traceback as a
-                # string), kept out of the shared chain so it never precedes the
-                # console's ConsoleRenderer.
                 processors=[
                     structlog.stdlib.ProcessorFormatter.remove_processors_meta,
                     structlog.processors.format_exc_info,
@@ -171,6 +162,11 @@ def _ensure_setup() -> None:
     """Implicit setup: first call wins, never overrides an explicit config."""
     if not _setup_done:
         setup_logging()
+
+
+def is_configured() -> bool:
+    """Whether :func:`setup_logging` has been called, directly or by the implicit setup."""
+    return _setup_done
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
@@ -232,23 +228,18 @@ def log_exception(
 
     exc = unwrap_flow_exception(exc) or exc
     _ensure_setup()
-    # Log under the configured app-logger tree so the record reaches the same
-    # handlers (root by default) — not a hardcoded "app.exceptions" that a
-    # non-"app" consumer's logging tree never sees.
+    # Under the configured app logger, so the record reaches the same handlers.
     exc_logger_name = f"{_app_logger_name}.exceptions" if _app_logger_name else "exceptions"
     logger = structlog.get_logger(exc_logger_name)
 
-    # Determine log level
     if log_level is None:
         if isinstance(exc, FlowException):
             log_level = "warning"
         else:
             log_level = "error"
 
-    # Build merged context
     ctx: dict = {}
 
-    # Walk __cause__ / __context__ chain
     ancestors: list[AppError] = []
     seen_ids: set[int] = set()
     chain: BaseException | None = exc.__cause__ or exc.__context__
@@ -264,22 +255,17 @@ def log_exception(
         for k, v in ancestor.context.items():
             ctx.setdefault(k, v)
 
-    # exc.context overwrites ancestor duplicates
     if isinstance(exc, AppError):
         ctx.update(exc.context)
 
-    # additional_context wins everything
     if additional_context:
         ctx.update(additional_context)
 
-    # Build log message
     exc_msg = str(exc)
     message = f"{message_prepend}: {exc_msg}" if message_prepend else exc_msg
 
-    # Log event key
     event = f"{event_prefix}-{type(exc).__name__}"
 
-    # Full traceback only for AppError
     exc_info: BaseException | bool = exc if isinstance(exc, AppError) else False
 
     # These keys belong to the log call itself; colliding caller context would
@@ -292,4 +278,11 @@ def log_exception(
     log_fn(event, message=message, exc_info=exc_info, **ctx)
 
 
-__all__ = ["setup_logging", "get_logger", "log_verbose", "log_exception", "log_context"]
+__all__ = [
+    "setup_logging",
+    "get_logger",
+    "log_verbose",
+    "log_exception",
+    "log_context",
+    "is_configured",
+]
