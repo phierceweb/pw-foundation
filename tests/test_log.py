@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import logging.handlers
 import re
 import warnings
 
@@ -21,24 +22,7 @@ from pw_foundation.exceptions import (
 from pw_foundation.log import get_logger, log_exception, log_verbose, setup_logging
 
 
-@pytest.fixture(autouse=True)
-def _reset_logging():
-    """Reset setup state and isolate handler changes (root + 'app')."""
-    log_mod._setup_done = False
-    log_mod._app_logger_name = ""
-    log_mod._installed_handlers.clear()
-    root = logging.getLogger()
-    app = logging.getLogger("app")
-    saved = (root.handlers[:], root.level, app.handlers[:])
-    root.handlers.clear()
-    app.handlers.clear()
-    yield
-    log_mod._setup_done = False
-    log_mod._app_logger_name = ""
-    log_mod._installed_handlers.clear()
-    root.handlers[:] = saved[0]
-    root.setLevel(saved[1])
-    app.handlers[:] = saved[2]
+pytestmark = pytest.mark.usefixtures("reset_logging")
 
 
 def _console_handlers() -> list[logging.Handler]:
@@ -74,11 +58,12 @@ class TestSetupLogging:
         assert len(handlers) == 1
         assert handlers[0].level == logging.WARNING
 
-    def test_file_handler_created(self, tmp_path):
-        log_file = tmp_path / "test.jsonl"
-        setup_logging(log_file=str(log_file))
-        # Default attaches to the root logger: console + file handlers.
-        assert len(logging.getLogger().handlers) >= 2
+    def test_the_log_file_takes_debug_and_rotates_at_10_mb_with_5_backups(self, tmp_path):
+        logging.getLogger().handlers.clear()  # pytest's, which would stop a first setup
+        setup_logging(log_file=str(tmp_path / "test.jsonl"))
+        _console, file = logging.getLogger().handlers
+        assert isinstance(file, logging.handlers.RotatingFileHandler)
+        assert (file.level, file.maxBytes, file.backupCount) == (logging.DEBUG, 10 * 1024**2, 5)
 
     def test_no_file_handler_when_empty(self, monkeypatch):
         monkeypatch.setenv("LOG_FILE", "/tmp/should_not_be_used.jsonl")
@@ -537,12 +522,13 @@ class TestTracebackLocals:
         log_exception(_raised())
         assert _MARKER not in _console_text(capsys)
 
+    @pytest.mark.parametrize("app_logger_name", [None, "x"])
     def test_malformed_env_var_leaves_out_locals_and_warns_in_the_log(
-        self, capsys, monkeypatch, tmp_path
+        self, capsys, monkeypatch, tmp_path, app_logger_name
     ):
         monkeypatch.setenv("LOG_TRACEBACK_LOCALS", "maybe")
         log_file = tmp_path / "app.jsonl"
-        _setup(log_file=str(log_file))
+        _setup(log_file=str(log_file), app_logger_name=app_logger_name)
         (warning,) = [json.loads(line) for line in log_file.read_text().splitlines()]
         assert (warning["event"], warning["var"]) == ("env_var_malformed", "LOG_TRACEBACK_LOCALS")
         log_exception(_raised())

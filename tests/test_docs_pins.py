@@ -54,7 +54,10 @@ def _offending_minors(line: str, released_minor: int, *, major: int = 1) -> list
 def _pin_example_files() -> list[Path]:
     return [
         ROOT / "README.md",
+        ROOT / "CLAUDE.md",
         ROOT / "CONTRIBUTING.md",
+        ROOT / "SECURITY.md",
+        ROOT / "llms.txt",
         *sorted((ROOT / "src/pw_foundation/docs").rglob("*.md")),
         *sorted((ROOT / ".ai/rules").glob("*.md")),
     ]

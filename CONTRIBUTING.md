@@ -66,13 +66,14 @@ The full set lives in [`.ai/rules/`](.ai/rules/). The essentials:
 
 ## Versioning & deprecations
 
-Consumers pin `pw-foundation~=1.2`, which accepts every later 1.x release, so a 1.x release is
+Consumers pin `pw-foundation~=1.3`, which accepts every later 1.x release, so a 1.x release is
 **additive only**: new functions, new optional parameters whose defaults keep
 today's behavior, new guard checks that stay off until a project turns them on. A
 patch release restores documented behavior. A default-behavior change, a removal,
 a rename, or a stricter gate default is a major release, preceded by a
-`DeprecationWarning` for at least one minor. Anything documented under
-`src/pw_foundation/docs/` is the surface that contract covers.
+`DeprecationWarning` for at least one minor; the CHANGELOG marks any exception
+**Not additive**. Anything documented under `src/pw_foundation/docs/` is the
+surface that contract covers.
 
 ## License
 

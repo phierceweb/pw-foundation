@@ -14,7 +14,8 @@ that install only pw-foundation.
 ## Rules
 
 All project rules live in `.claude/rules/` (symlinked to `.ai/rules/`): `scope.md` (what may live
-here), `versioning.md` (1.x is additive-only), `code-style.md`, `docs-sync.md`, `plans.md`.
+here), `versioning.md` (1.x is additive apart from changes the CHANGELOG marks **Not additive**),
+`code-style.md`, `docs-sync.md`, `plans.md`.
 
 ## Plans
 
@@ -28,7 +29,7 @@ index. A consumer links them at `docs/pw-foundation/` with `pw-setup`.
 ## How projects use this
 
 ```bash
-pip install pw-foundation            # or pin: "pw-foundation~=1.0" in pyproject.toml
+pip install pw-foundation            # or pin: "pw-foundation~=1.3" in pyproject.toml
 pip install -e ../pw-foundation      # editable, when developing pw-foundation alongside a consumer
 ```
 

@@ -50,10 +50,12 @@ Env vars are strings. `AppConfig` coerces them based on the default value's type
 | Default type | Coercion |
 |-------------|----------|
 | `bool` | `"1"`, `"true"`, `"yes"`, `"on"` → `True`; everything else → `False` |
-| `int` | `int(val)`, falls back to default on error |
-| `float` | `float(val)`, falls back to default on error |
+| `int` | `int(val)`; a value it cannot read, an empty one included, logs an `env_var_malformed` warning that shows the value, and falls back to the default |
+| `float` | `float(val)`; the same on a value it cannot read. `nan` and `inf` are accepted |
 | `list[str]` | Comma-separated string → list (e.g. `"a, b, c"` → `["a", "b", "c"]`) |
 | `str` | Stripped, no conversion |
+
+The warning goes through `get_logger()`, which may set logging up.
 
 ## YAML access
 
@@ -67,7 +69,7 @@ categories = cfg.yaml.get("categories", [])
 launch_date = cfg.yaml.get("launch_date")
 ```
 
-Top-level YAML keys that exactly match a declared setting name (e.g. `APP_NAME`) resolve onto the attribute — below env vars, above the class default. String values get the same type coercion as env vars; other values arrive typed from YAML. All other keys (lower-case domain config) are never mapped to attributes — read them via `cfg.yaml`, which always holds the full raw dict, resolved keys included.
+Top-level YAML keys that exactly match a declared setting name (e.g. `APP_NAME`) resolve onto the attribute — below env vars, above the class default. String values get the same type coercion as env vars, without the warning; other values arrive typed from YAML. All other keys (lower-case domain config) are never mapped to attributes — read them via `cfg.yaml`, which always holds the full raw dict, resolved keys included.
 
 A missing `yaml_file` is ignored; a malformed one raises `ConfigurationError` naming the path. A repeated key counts as malformed — see [yaml-utils](yaml-utils.md).
 

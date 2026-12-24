@@ -1,6 +1,6 @@
 """The 1.x surface of record: which modules exist and what each one exports.
 
-Consumers pin ``pw-foundation~=1.0``, so a public module and every name in its ``__all__`` is a
+Consumers pin the 1.x line, so a public module and every name in its ``__all__`` is a
 promise. Adding a module or a name is additive (CHANGELOG it); removing or renaming one is 2.0.
 Internal modules are underscore-prefixed and make no promise.
 """
@@ -145,6 +145,7 @@ SURFACE: dict[str, list[str] | None] = {
 INTERNAL_MODULES = {
     "pw_foundation._doctor_release",
     "pw_foundation._doctor_types",
+    "pw_foundation._log_handlers",
     "pw_foundation._plugins",
     "pw_foundation._wiring_check",
     "pw_foundation._wiring_rules",

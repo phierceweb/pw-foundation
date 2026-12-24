@@ -34,11 +34,14 @@ To scope the handlers to one named logger instead (e.g. to isolate your app's
 logs from third-party libraries), pass `app_logger_name`:
 
 ```python
-setup_logging(app_logger_name="myproject")  # handlers on the "myproject" logger
+setup_logging(app_logger_name="myproject")
 ```
 
-With a named logger, only `myproject.*` records reach the handlers, and
-`log_exception()` logs under `myproject.exceptions`.
+With a named logger, `myproject.*` records reach the handlers, and so do at least
+the warnings and errors that pw-foundation and pw-core log (`pw_foundation.*`, such
+as `env_var_malformed`, and `pw_core.*`). `log_exception()` logs under
+`myproject.exceptions`. Where the root logger has a handler of its own, these
+records show there too.
 
 A library that sets up logging for itself at import can check first, so it does
 not replace a setup that `setup_logging()` has already made:
@@ -135,8 +138,8 @@ log_verbose(logger, "summarized text", verbose=verbose, tokens=1200)
 
 ## Third-party log levels
 
-`setup_logging` attaches its handlers to the **root** logger, so records from
-any library propagate into your output.
+By default `setup_logging` attaches its handlers to the **root** logger, so records
+from any library propagate into your output.
 
 A module that imports a library noisy at `ERROR` for routine cases sets that library's level itself and documents the override variable; nothing in pw-foundation does so.
 

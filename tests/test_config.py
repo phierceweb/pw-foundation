@@ -6,6 +6,7 @@ import pytest
 
 from pw_foundation.config import AppConfig, _to_bool, _to_list
 from pw_foundation.exceptions import ConfigurationError
+from pw_foundation.utils.env import resolve_float, resolve_int
 
 
 class _Cfg(AppConfig):
@@ -286,3 +287,98 @@ class TestAppConfigFloat:
         monkeypatch.setenv("THRESHOLD", "not_a_float")
         cfg = MyConfig()
         assert cfg.THRESHOLD == 0.5
+
+
+class _Numbers(AppConfig):
+    RETRIES: int = 3
+    RATIO: float = 0.5
+    ENABLED: bool = True
+    TAGS: list[str] = []
+
+
+@pytest.mark.usefixtures("reset_logging")
+class TestUnreadableNumber:
+    """A number the environment gives that cannot be read: the default, and one warning."""
+
+    @staticmethod
+    def _records(caplog, logger="pw_foundation.config") -> list[dict]:
+        added = ("level", "logger", "timestamp")
+        return [
+            {k: v for k, v in r.msg.items() if k not in added}
+            for r in caplog.records
+            if r.name == logger
+        ]
+
+    @pytest.mark.parametrize(
+        ("var", "expected", "default"), [("RETRIES", "int", 3), ("RATIO", "float", 0.5)]
+    )
+    @pytest.mark.parametrize("value", ["12s", "", "  "])
+    def test_warns_once_and_uses_the_default(
+        self, caplog, monkeypatch, var, expected, default, value
+    ):
+        monkeypatch.setenv(var, value)
+        assert getattr(_Numbers(), var) == default
+        assert self._records(caplog) == [
+            {
+                "event": "env_var_malformed",
+                "var": var,
+                "value": value,
+                "expected": expected,
+                "falling_back_to": default,
+            }
+        ]
+        assert [r.levelname for r in caplog.records] == ["WARNING"]
+
+    @pytest.mark.parametrize(
+        ("var", "resolve", "default"),
+        [("RETRIES", resolve_int, 3), ("RATIO", resolve_float, 0.5)],
+    )
+    def test_the_record_is_the_one_the_resolver_gives(
+        self, caplog, monkeypatch, var, resolve, default
+    ):
+        monkeypatch.setenv(var, " 12s ")
+        _Numbers()
+        resolve(None, var, default=default)
+        from_config = self._records(caplog)
+        assert from_config == self._records(caplog, "pw_foundation.utils.env")
+        assert len(from_config) == 1
+
+    @pytest.mark.parametrize(
+        ("var", "value", "read"),
+        [
+            ("RETRIES", " 7 ", 7),
+            ("RATIO", "1e3", 1000.0),
+            ("RATIO", "inf", float("inf")),
+            ("ENABLED", "maybe", False),
+            ("TAGS", "", []),
+            ("APP_NAME", "", ""),
+        ],
+    )
+    def test_a_value_it_can_use_gives_no_record(self, caplog, monkeypatch, var, value, read):
+        monkeypatch.setenv(var, value)
+        assert getattr(_Numbers(), var) == read
+        assert caplog.records == []
+
+    def test_nan_is_still_accepted_silently(self, caplog, monkeypatch):
+        monkeypatch.setenv("RATIO", "nan")
+        ratio = _Numbers().RATIO
+        assert ratio != ratio
+        assert caplog.records == []
+
+    def test_an_unreadable_yaml_string_is_silent(self, caplog, tmp_path):
+        yf = tmp_path / "config.yaml"
+        yf.write_text('RETRIES: "12s"\nRATIO: "half"\n')
+        cfg = _Numbers(yaml_file=yf)
+        assert (cfg.RETRIES, cfg.RATIO) == (3, 0.5)
+        assert caplog.records == []
+
+    @pytest.mark.parametrize("redeclared", [3, 9])
+    def test_a_setting_declared_twice_warns_once_with_the_default_in_use(
+        self, caplog, monkeypatch, redeclared
+    ):
+        class Child(_Numbers):
+            RETRIES: int = redeclared
+
+        monkeypatch.setenv("RETRIES", "12s")
+        assert Child().RETRIES == redeclared
+        assert [r["falling_back_to"] for r in self._records(caplog)] == [redeclared]

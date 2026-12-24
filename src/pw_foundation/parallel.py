@@ -1,31 +1,13 @@
-"""
-Parallel execution helper for batch operations.
-
-Used by service layers to analyze/process items in parallel with
-progress tracking and error resilience.
-
-Usage::
-
-    from pw_foundation.parallel import run_parallel
-
-    def process_one(item):
-        ...
-
-    run_parallel(
-        items=records,
-        fn=process_one,
-        workers=4,
-        label="Processed",
-    )
-"""
+"""Run a function over a batch of items in parallel, with progress and collected failures."""
 
 from __future__ import annotations
 
 import functools
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextvars import copy_context
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextvars import ContextVar, copy_context
+from queue import SimpleQueue
 from typing import TYPE_CHECKING, Any, Callable
 
 from pw_foundation.exceptions import AppError, FlowException, unwrap_flow_exception
@@ -47,6 +29,16 @@ if TYPE_CHECKING:
     from pw_foundation.output import Reporter
 
 
+# One list for each pooled batch the running code is inside, empty until that batch is stopped.
+# Not an Event: an interrupt inside its `set()` can leave its lock held.
+_stops: ContextVar[tuple[list[bool], ...]] = ContextVar("pw_foundation_stops", default=())
+
+
+def _leave_if_stopped() -> None:
+    if any(_stops.get()):
+        raise KeyboardInterrupt
+
+
 def run_parallel(
     items: list,
     fn: Callable,
@@ -58,9 +50,11 @@ def run_parallel(
 ) -> None:
     """Run fn over items with optional parallelism and progress tracking.
 
-    Every item is attempted at any ``workers`` width; exceptions are held
-    until the batch ends. One failure re-raises unchanged, several raise an
-    ``ExceptionGroup`` over all of them.
+    Errors from ``fn`` do not stop the batch; they are held until it ends.
+    One re-raises unchanged, several raise an ``ExceptionGroup`` over all of
+    them. A ``KeyboardInterrupt`` stops the batch, and any batch its running
+    items start: items not yet started are dropped, and it is raised after a
+    wait for those running in other threads.
 
     Args:
         items: List of work items to process.
@@ -70,14 +64,11 @@ def run_parallel(
         progress_callback: Optional (done, total) callback for job tracking.
         reporter: Optional Reporter for progress output. When provided,
             replaces the default ``print()`` progress line.
-        failures: Optional caller-owned list of ``(label, reason)`` tuples
-            (the same one passed to :func:`resilient`). When provided,
-            an end-of-batch summary log is emitted at INFO level if
-            nothing failed (event ``batch_complete_all_succeeded``) or
-            WARNING level otherwise (``batch_complete_with_failures`` with
-            ``succeeded`` / ``failed`` / ``failure_rate`` fields). The
-            failed count covers both recorded failures and exceptions that
-            escaped ``fn``. Defaults to ``None`` (no summary log).
+        failures: Optional list of ``(label, reason)`` tuples, the one passed
+            to :func:`resilient`. Turns on the summary log:
+            ``batch_complete_all_succeeded`` at INFO, or
+            ``batch_complete_with_failures`` at WARNING, whose ``failed``
+            also counts the exceptions held from ``fn``.
     """
     total = len(items)
     if total == 0:
@@ -112,31 +103,77 @@ def run_parallel(
     error_lock = threading.Lock()
 
     def collecting_fn(item: Any) -> None:
+        _leave_if_stopped()
         try:
             tracked_fn(item)
         except Exception as exc:
             with error_lock:
                 errors.append(exc)
 
+    escaped: BaseException | None = None
     if workers <= 1:
         for item in items:
-            collecting_fn(item)
+            try:
+                collecting_fn(item)
+            except KeyboardInterrupt:
+                raise
+            except BaseException:
+                _leave_if_stopped()
+                raise
     else:
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            # Each worker gets its own snapshot of the caller's contextvars
-            # so that ContextVars set in the parent (a job id, a request id)
-            # are visible inside the worker. ``copy_context()``
-            # is called in the parent thread per submission — sharing one
-            # ``Context`` across workers raises "already entered" under
-            # concurrent execution.
-            futures = [executor.submit(copy_context().run, collecting_fn, item) for item in items]
-            for future in as_completed(futures):
-                future.result()
+        finished: SimpleQueue[BaseException | None] = SimpleQueue()
+        stop: list[bool] = []
+        futures: list[Future[None]] = []
+        unread: int | None = None  # id() of what reading the items, or starting a thread, raised
 
-    # Optional end-of-batch summary log. Only emitted when the caller
-    # opts in by passing a ``failures=`` list (the same one fed to
-    # ``resilient``). Splits success/failure into two distinct events
-    # so log filters and dashboards can alert on the warning case.
+        def pooled_fn(item: Any) -> None:
+            try:
+                _stops.set((*_stops.get(), stop))
+                collecting_fn(item)
+            except BaseException as exc:
+                # Put before `stop` is marked: the item's own interrupt comes first.
+                finished.put(exc)
+                if isinstance(exc, KeyboardInterrupt):
+                    stop.append(True)
+            else:
+                finished.put(None)
+
+        try:
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                # A copy of the caller's context per item: two workers inside one Context at the
+                # same time raise "already entered".
+                try:
+                    futures = [
+                        executor.submit(copy_context().run, pooled_fn, item) for item in items
+                    ]
+                    for _ in futures:
+                        # Not as_completed: an interrupt inside it can leave a lock held, a deadlock.
+                        exc = finished.get()
+                        if isinstance(exc, KeyboardInterrupt):
+                            raise exc
+                        # Not an `if`: on 3.12 to 3.14 the loop would jump back outside the `try`.
+                        escaped = exc if escaped is None else escaped
+                except KeyboardInterrupt:
+                    stop.append(True)
+                    # Without this each queued item would still be taken, only to be refused.
+                    executor.shutdown(wait=False, cancel_futures=True)
+                    raise
+                except BaseException as error:
+                    unread = None if futures else id(error)
+                    raise
+        except BaseException as left:
+            # Asked once the pool is closed: a running item can interrupt after the list raised.
+            # Inside a stopped batch an interrupt in `finished` can be a refusal's.
+            if id(left) == unread and stop and not any(_stops.get()):
+                while not isinstance(own := finished.get_nowait(), KeyboardInterrupt):
+                    pass
+                raise own
+            raise
+    _leave_if_stopped()
+    if escaped is not None:
+        raise escaped
+
+    # Two events, so that a log filter can alert on the warning alone.
     if failures is not None:
         failed = len(failures) + len(errors)
         succeeded = total - failed
@@ -184,43 +221,24 @@ def resilient(
 ) -> Callable[[Callable], Callable]:
     """Wrap a per-item worker for batch resilience inside ``run_parallel``.
 
-    The wrapped function runs normally until it raises. On exception
-    (matching ``catch``) the wrapper:
-
-    - logs via ``pw_foundation.log.log_exception`` with the item label as
-      structured context
-    - appends ``(label, reason)`` to ``failures`` (thread-safe)
-    - reports the failure via ``reporter.error(...)`` if a reporter is given
-    - returns the label so callers that consume ``fn``'s return value
-      (outside ``run_parallel``, which discards it) see a stable identifier
-      on both success and failure paths
-
-    No re-raise — siblings in the batch keep running. Callers compute
-    written-vs-failed counts from ``len(failures)`` after ``run_parallel``
-    returns.
+    When the wrapped function raises an exception that ``catch`` matches,
+    the wrapper logs it, appends ``(label, reason)`` to ``failures``, reports
+    it if a reporter is given, and returns the label. Nothing is re-raised.
 
     ``reason`` is ``str(exc)`` for ``AppError``/``FlowException`` (whose
     messages are intentional) and ``f"{type(exc).__name__}: {exc}"`` for
-    everything else (so unexpected types stay diagnosable in a CSV/log row).
+    everything else.
 
     Args:
-        failures: A list the wrapper appends ``(label, reason)`` tuples to.
-            Caller-owned so multiple decorators in the same batch can share
-            it; thread-safe via an internal lock.
+        failures: The caller's list.
         label_fn: Extracts a string label from one item. Defaults to
-            ``str(item)``. Same item shape as ``run_parallel``'s ``fn``.
+            ``str(item)``.
         reporter: Optional ``pw_foundation.output.Reporter`` for user-facing
-            "✗ {item}: {reason}" lines. ``None`` (the default) silences
-            per-failure output — failures still land in ``failures``.
-        log_label: Prefix for ``log_exception``'s message. Defaults to
-            ``"worker failed"``; pass e.g. ``"processor failed"`` so log
-            grepping is per-service.
-        catch: Exception types to absorb. Defaults to ``Exception``;
-            narrow this if a specific subset of failures should propagate
-            (e.g. ``catch=DomainError`` would let ``KeyboardInterrupt``
-            and unrelated bugs still surface). A validation error wrapping
-            a validator's ``InvalidInputError`` is matched, logged and
-            recorded as that ``InvalidInputError``.
+            "✗ {item}: {reason}" lines.
+        log_label: Prefix for ``log_exception``'s message.
+        catch: Exception types to absorb; narrow it to let others propagate.
+            A validation error wrapping a validator's ``InvalidInputError``
+            is matched, logged and recorded as that ``InvalidInputError``.
 
     Example::
 
@@ -251,8 +269,6 @@ def resilient(
                 exc = unwrap_flow_exception(raised) or raised
                 if not isinstance(exc, catch):
                     raise
-                # Domain exceptions carry intentional messages; everything
-                # else gets type-prefixed for diagnosis.
                 if isinstance(exc, (AppError, FlowException)):
                     reason = str(exc)
                 else:

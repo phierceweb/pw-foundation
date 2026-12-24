@@ -1,11 +1,12 @@
 # Versioning
 
-pw-foundation is 1.x and consumers pin `pw-foundation~=1.2`, which accepts every later 1.x release. So:
+pw-foundation is 1.x and consumers pin `pw-foundation~=1.3`, which accepts every later 1.x release. So:
 
 - A minor release is **additive only**: new functions, new optional parameters with defaults that
   keep today's behavior, new guard checks that are **off** until a consumer turns them on.
 - A patch release restores documented behavior.
-- A default-behavior change, a removal, a rename, a stricter default in the gate: **2.0**.
+- A default-behavior change, a removal, a rename, a stricter default in the gate: **2.0**. The
+  CHANGELOG marks any exception **Not additive**.
 - A `DeprecationWarning` precedes every removal by at least one minor and the removal lands in the
   next major.
 

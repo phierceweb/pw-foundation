@@ -25,34 +25,40 @@ Environment (read by setup_logging when no explicit args):
 from __future__ import annotations
 
 import logging
-import logging.handlers
 import os
 from pathlib import Path
 
 import structlog
 
+from pw_foundation._log_handlers import console_handler, file_handler, shared_processors
 from pw_foundation.utils.env import resolve_bool
 
 _setup_done = False
 
-# Logger name the handlers are attached to, resolved by setup_logging().
+# The app logger's name, resolved by setup_logging().
 # "" means the root logger (the default). log_exception() logs under it.
 _app_logger_name = ""
 
 # Handlers this module installed, so an explicit reconfigure replaces them
-# (from whichever logger they sit on) instead of stacking duplicates.
+# instead of stacking duplicates.
 _installed_handlers: list[logging.Handler] = []
 
-_shared_processors: list = [
-    structlog.contextvars.merge_contextvars,
-    structlog.stdlib.add_log_level,
-    structlog.stdlib.add_logger_name,
-    structlog.processors.TimeStamper(fmt="iso"),
-    structlog.stdlib.PositionalArgumentsFormatter(),
-    structlog.processors.StackInfoRenderer(),
-    # No format_exc_info here: ConsoleRenderer renders exceptions itself and warns
-    # on a pre-formatted one. The file handler adds it.
-]
+# A named app logger never sees these packages' records, so their loggers hold the handlers too.
+_PACKAGE_LOGGERS = ("pw_foundation", "pw_core")
+
+
+def _handler_loggers() -> list[logging.Logger]:
+    """The loggers that hold this module's handlers."""
+    app_log = logging.getLogger(_app_logger_name)
+    if app_log is logging.getLogger():
+        return [app_log]
+    return [app_log, *map(logging.getLogger, _PACKAGE_LOGGERS)]
+
+
+def _install(handler: logging.Handler) -> None:
+    for target in _handler_loggers():
+        target.addHandler(handler)
+    _installed_handlers.append(handler)
 
 
 def setup_logging(
@@ -77,7 +83,8 @@ def setup_logging(
             matter what the consumer's top-level package is named — a project
             that adopts pw-foundation after the fact need not be called ``app`` and
             need not pass anything here. Pass a name (e.g. your package) to
-            scope handlers to that one logger instead.
+            scope handlers to that one logger instead; at least the warnings
+            and errors from pw-foundation and pw-core still reach them.
         traceback_locals: Show each frame's local variables in console
             tracebacks. Falls back to LOG_TRACEBACK_LOCALS env var, then off.
             On, it prints whatever the frames hold, secrets included.
@@ -85,9 +92,9 @@ def setup_logging(
     global _setup_done, _app_logger_name
     reconfiguring = bool(_installed_handlers)
     if reconfiguring:
-        prev_log = logging.getLogger(_app_logger_name)
         for h in _installed_handlers:
-            prev_log.removeHandler(h)
+            for target in _handler_loggers():
+                target.removeHandler(h)
             h.close()
         _installed_handlers.clear()
     _setup_done = True
@@ -96,7 +103,7 @@ def setup_logging(
     console_level = getattr(logging, level_name, logging.INFO)
 
     structlog.configure(
-        processors=_shared_processors + [structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
+        processors=shared_processors + [structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
         logger_factory=structlog.stdlib.LoggerFactory(),
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
@@ -111,46 +118,12 @@ def setup_logging(
         return
     app_log.setLevel(logging.DEBUG)
 
-    traceback_formatter = structlog.dev.RichTracebackFormatter(show_locals=False)
-    renderer = structlog.dev.ConsoleRenderer(
-        sort_keys=False, exception_formatter=traceback_formatter
-    )
-    if not renderer.colors:  # structlog does this only for its own default formatter
-        traceback_formatter.color_system = None
-    ch = logging.StreamHandler()
-    ch.setLevel(console_level)
-    ch.setFormatter(
-        structlog.stdlib.ProcessorFormatter(
-            processor=renderer,
-            foreign_pre_chain=_shared_processors,
-        )
-    )
-    app_log.addHandler(ch)
-    _installed_handlers.append(ch)
+    ch, traceback_formatter = console_handler(console_level)
+    _install(ch)
 
     file_path = log_file if log_file is not None else os.environ.get("LOG_FILE", "")
     if file_path and file_path.strip():
-        log_path = Path(file_path.strip())
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        fh = logging.handlers.RotatingFileHandler(
-            log_path,
-            maxBytes=10 * 1024 * 1024,
-            backupCount=5,
-            encoding="utf-8",
-        )
-        fh.setLevel(logging.DEBUG)
-        fh.setFormatter(
-            structlog.stdlib.ProcessorFormatter(
-                processors=[
-                    structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-                    structlog.processors.format_exc_info,
-                    structlog.processors.JSONRenderer(),
-                ],
-                foreign_pre_chain=_shared_processors,
-            )
-        )
-        app_log.addHandler(fh)
-        _installed_handlers.append(fh)
+        _install(file_handler(Path(file_path.strip())))
 
     # Last, so a malformed value's warning reaches the handlers installed above.
     traceback_formatter.show_locals = resolve_bool(

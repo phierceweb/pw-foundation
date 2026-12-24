@@ -1,7 +1,20 @@
 # Changelog
 
-Notable changes to pw-foundation, newest first. Consumers pin `pw-foundation~=1.0`; 1.x releases are
-additive (see CONTRIBUTING) except the entries marked **Not additive**.
+Notable changes to pw-foundation, newest first. 1.x releases are additive (see CONTRIBUTING) except
+the entries marked **Not additive**.
+
+## v1.3.0 — 2026-12-23
+
+- **Not additive:** after `setup_logging(app_logger_name="x")`, at least the warnings and errors that
+  pw-foundation and pw-core log (`pw_foundation.*`, such as `env_var_malformed`, and `pw_core.*`) go
+  to the same console and file handlers as `x`, subject to the console's level. A handler on the root
+  logger still receives them.
+- **Not additive:** `AppConfig` logs an `env_var_malformed` warning when an environment value for an
+  int or float setting cannot be read, an empty one included. The setting still gets its default.
+- **Not additive:** a `KeyboardInterrupt` stops `run_parallel` at more than one worker, and any batch
+  its running items start: items not yet started are dropped in each, and the exception is raised
+  after a wait for the ones running.
+- `pw-doctor`: the `env.resolution` row lists `LOG_TRACEBACK_LOCALS`.
 
 ## v1.2.0 — 2026-12-21
 

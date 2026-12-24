@@ -38,7 +38,8 @@ run_parallel(
 - Progress prints to stderr: `  Processed 3/10: item_label`
 - Thread-safe progress counter
 - `workers=1` runs sequentially (no thread pool overhead)
-- Every item is attempted regardless of sibling failures, at any `workers` width. Exceptions from `fn` are held until the batch ends, then raised: one failure re-raises unchanged, several raise an `ExceptionGroup` over all of them (catch with `except*`, or `except ExceptionGroup`)
+- Errors from `fn` do not stop the batch, at any `workers` width. They are held until it ends, then raised: one re-raises unchanged, several raise an `ExceptionGroup` over all of them (catch with `except*`, or `except ExceptionGroup`)
+- A `KeyboardInterrupt` (Ctrl-C raises one in the main thread) stops the batch, at any `workers` width: items not yet started are dropped and the exception is raised. With more than one worker, the batch first waits for the items already running; one that runs a batch of its own gets a `KeyboardInterrupt` from it, once that batch's running items are done. There is no [summary log](#batch-summary-log), and exceptions held from earlier items are dropped
 - Item labels are auto-extracted: tuples use the second element (or first if not an int), other types use `str(item)[:60]`
 - Each worker receives its own snapshot of the calling thread's `contextvars` (via `copy_context()` per task), so `ContextVar`s set in the parent — including pw-core's `Job()` context, on a pw-core project — remain visible inside `fn`. Mutations inside one worker do not leak to siblings or the parent.
 
@@ -123,6 +124,6 @@ run_parallel(items, summarize_one, workers=4, label="Summarized", failures=failu
 
 The summary level distinguishes the two cases so dashboards and log filters can alert on the warning case (any failure in the batch) without false positives from the all-succeeded case.
 
-The failed count is `len(failures)` plus any exceptions that escaped `fn` (items `resilient` did not absorb), so the summary is emitted — and accurate — even on the batch that ends by raising.
+The failed count is `len(failures)` plus any exceptions held from `fn` (items `resilient` did not absorb).
 
 The summary is opt-in — without `failures=`, no summary log is emitted. Empty `items` lists also skip the summary.

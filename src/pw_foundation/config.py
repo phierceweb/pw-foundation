@@ -47,6 +47,18 @@ def _to_list(val: str, sep: str = ",") -> list[str]:
     return [s.strip() for s in val.split(sep) if s.strip()]
 
 
+def _unreadable_as(val: str, default: Any) -> str | None:
+    """``"int"`` or ``"float"`` when the default is that number and ``val`` cannot be read as one."""
+    if isinstance(default, bool) or not isinstance(default, (int, float)):
+        return None
+    number: type[int] | type[float] = int if isinstance(default, int) else float
+    try:
+        number(val)
+    except ValueError:
+        return number.__name__
+    return None
+
+
 class AppConfig:
     """Base configuration class. Subclass in each project to add domain settings.
 
@@ -110,8 +122,11 @@ class AppConfig:
         defaults. Per-key priority: env var > top-level YAML key (exact
         upper-case attr name; lower-case domain keys stay inert) > class
         default. Mutable values are copied so instances never share state.
+        A number the environment gives that cannot be read is warned about.
         """
         yaml_map = self.yaml if isinstance(self.yaml, dict) else {}
+        # By key, so a setting declared again warns once, with the default in use.
+        from_env: dict[str, tuple[str, Any]] = {}
         for cls in reversed(type(self).__mro__):
             for key, default in vars(cls).items():
                 if key.startswith("_") or callable(default) or hasattr(default, "__get__"):
@@ -121,10 +136,24 @@ class AppConfig:
                 env_val = os.environ.get(key)
                 if env_val is not None:
                     setattr(self, key, self._coerce(key, env_val, default))
+                    from_env[key] = (env_val, default)
                 elif key.isupper() and key in yaml_map:
                     setattr(self, key, self._coerce_yaml(key, yaml_map[key], default))
                 else:
                     setattr(self, key, copy.deepcopy(default))
+
+        for key, (env_val, default) in from_env.items():
+            expected = _unreadable_as(env_val, default)
+            if expected is not None:
+                from pw_foundation.log import get_logger  # loads structlog, so only when needed
+
+                get_logger(__name__).warning(
+                    "env_var_malformed",
+                    var=key,
+                    value=env_val,
+                    expected=expected,
+                    falling_back_to=default,
+                )
 
     def _coerce(self, key: str, env_val: str, default: Any) -> Any:
         """Coerce an env string to the type implied by the default value."""

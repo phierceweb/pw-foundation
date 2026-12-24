@@ -16,7 +16,7 @@ pw-foundation is the foundation layer formerly shipped inside pf-core (through 0
 pip install pw-foundation
 ```
 
-Pin it as `"pw-foundation~=1.2"` — two components. The 1.x line is additive apart from changes the CHANGELOG marks **Not additive** (see [Versioning](#versioning)), and the wide pin picks up every later 1.x release.
+Pin it as `"pw-foundation~=1.3"` — two components. The 1.x line is additive apart from changes the CHANGELOG marks **Not additive** (see [Versioning](#versioning)), and the wide pin picks up every later 1.x release.
 
 ## What you get
 
@@ -53,7 +53,7 @@ A misconfigured gate exits 2 with the reason rather than passing silently. Detai
 
 ## Used with pw-core
 
-[pw-core](https://github.com/phierceweb/pw-core) adds the LLM clients and output guards, run tracking, budgets, the eval harness, the SQLAlchemy database layer, background jobs and the FastAPI web layer on top of this package. A pw-core project pins both (`"pw-foundation~=1.2"` and `"pw-core[...]"`) because it imports `pw_foundation.*` directly; `pw-doctor` then reports both copies and warns when one is editable and the other is not.
+[pw-core](https://github.com/phierceweb/pw-core) adds the LLM clients and output guards, run tracking, budgets, the eval harness, the SQLAlchemy database layer, background jobs and the FastAPI web layer on top of this package. A pw-core project pins both (`"pw-foundation~=1.3"` and `"pw-core[...]"`) because it imports `pw_foundation.*` directly; `pw-doctor` then reports both copies and warns when one is editable and the other is not.
 
 ## Documentation
 
@@ -95,7 +95,7 @@ python -c "import pw_foundation, pathlib; print(pathlib.Path(pw_foundation.__fil
 
 ## Versioning
 
-Consumers pin `pw-foundation~=1.2`, so a 1.x release is additive only: new functions, new optional parameters whose defaults keep today's behavior, new guard checks that stay off until a project turns them on. A default-behavior change, a removal, a rename or a stricter gate default is a major release, preceded by a `DeprecationWarning` for at least one minor; the CHANGELOG marks any exception **Not additive**. Anything documented under `src/pw_foundation/docs/` is the surface that contract covers. History: [CHANGELOG](https://github.com/phierceweb/pw-foundation/blob/main/CHANGELOG.md).
+Consumers pin `pw-foundation~=1.3`, so a 1.x release is additive only: new functions, new optional parameters whose defaults keep today's behavior, new guard checks that stay off until a project turns them on. A default-behavior change, a removal, a rename or a stricter gate default is a major release, preceded by a `DeprecationWarning` for at least one minor; the CHANGELOG marks any exception **Not additive**. Anything documented under `src/pw_foundation/docs/` is the surface that contract covers. History: [CHANGELOG](https://github.com/phierceweb/pw-foundation/blob/main/CHANGELOG.md).
 
 ## Development
 

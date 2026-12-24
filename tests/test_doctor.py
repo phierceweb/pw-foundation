@@ -174,6 +174,13 @@ class TestCheckEnv:
         assert "LOG_FILE unset" in res.detail
         assert "no .env" in res.detail
 
+    def test_reports_every_logging_variable(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("LOG_TRACEBACK_LOCALS", "1")
+        (res,) = check_env()
+        for shown in ("LOG_LEVEL unset", "LOG_FILE unset", "LOG_TRACEBACK_LOCALS=1"):
+            assert shown in res.detail
+
     def test_loads_cwd_dotenv_for_effective_env(self, monkeypatch, tmp_path):
         (tmp_path / ".env").write_text("LOG_LEVEL=TRACE_TEST\n")
         monkeypatch.chdir(tmp_path)

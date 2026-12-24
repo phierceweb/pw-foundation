@@ -14,7 +14,7 @@ reproduce. You can expect an initial acknowledgement within a few days.
 
 ## Supported versions
 
-Security fixes land in the latest 1.x release. Consumers pin `pw-foundation~=1.0`, so a
+Security fixes land in the latest 1.x release. Consumers pin `pw-foundation~=1.3`, so a
 fix reaches them on their next install; there is no long-term-support branch.
 
 ## Scope
@@ -23,7 +23,8 @@ pw-foundation is a library, not a deployed service, and makes no network calls. 
 security-relevant surfaces are:
 
 - **`pw_foundation.config` / `pw_foundation.utils.env`** — read configuration, including
-  secrets, from the environment and `.env`. Values are never logged;
+  secrets, from the environment and `.env`. They log a value only when a setting that
+  takes a number or a switch cannot use it (`env_var_malformed`, `env_var_out_of_range`);
   `pw-doctor` prints key-, token- and password-like variables as present/absent
   only and masks credentials in URLs.
 - **`pw_foundation.utils.yaml`** — YAML is loaded with `yaml.safe_load` semantics only.
@@ -32,4 +33,4 @@ security-relevant surfaces are:
 - **`pw-setup`** — the only command that writes: symlinks under the repo's
   `docs/`, never replacing a real file or directory.
 
-Secrets must never be committed; pw-foundation does not log credential values.
+Secrets must never be committed.

@@ -32,7 +32,7 @@ from pw_foundation.exceptions import ConfigurationError
 _MIN_PY = (3, 12)
 
 # Env vars pw-foundation itself reads; pw-core's plugin reports its own.
-_ENV_VARS = ("LOG_LEVEL", "LOG_FILE")
+_ENV_VARS = ("LOG_LEVEL", "LOG_FILE", "LOG_TRACEBACK_LOCALS")
 
 # pw-core's ``checks(**options) -> list[CheckResult]`` extends the report when installed. It
 # receives every CLI flag as a keyword (``db=`` today) and must accept ones it does not know.

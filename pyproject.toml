@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pw-foundation"
-version = "1.2.0"
+version = "1.3.0"
 description = "Dependency-light Python foundation: structured logging, an exception hierarchy, config from env, parallel helpers, pure utilities, and a structural build gate"
 readme = "README.md"
 requires-python = ">=3.12"
